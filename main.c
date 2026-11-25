@@ -98,6 +98,7 @@ main(void)
 	dlog("main: menus ready");
 	inputline_init();
 	userlist_init();
+	userlist_show(settings.show_userlist);
 #ifdef MALLOC_DEBUG
 	debug_menu = NewMenu(DEBUG_MENU_DUMP_ID, "\pDebug");
 	AppendMenu(debug_menu, "\pDump Allocations");
@@ -111,9 +112,9 @@ main(void)
 	dlog("main: loading settings");
 	if (settings_load()) {
 		dlog("main: settings loaded, server %s port %u", settings.server, settings.port);
-		/* auto-connect unless cmd is held down */
+		/* auto-connect (File > Settings) unless cmd is held down */
 		GetNextEvent(everyEvent, &event);
-		if (event.modifiers & cmdKey)
+		if ((event.modifiers & cmdKey) || !settings.autoconnect)
 			show_connect_dialog(false);
 		else
 			do_connect();
@@ -294,7 +295,8 @@ handle_menu(long menu_id)
 			ret = true;
 			break;
 		case FILE_MENU_SETTINGS_ID:
-			settings_dialog(!settings_load());
+			if (settings_dialog(false))
+				userlist_show(settings.show_userlist);
 			ret = true;
 			break;
 		case FILE_MENU_QUIT_ID:

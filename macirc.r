@@ -122,12 +122,32 @@ resource 'DITL' (130, "ABOUT_DITL") { {
 
 /* Settings */
 resource 'DLOG' (129, "SETTINGS_DLOG") {
-    { 106, 14, 186, 334 }, noGrowDocProc, invisible, goAway, 0, 131,
+    { 60, 40, 422, 470 }, noGrowDocProc, invisible, goAway, 0, 131,
     "Settings", alertPositionMainScreen
 };
+/* items 1-12 match SETTINGS_*_ID in settings.h; 13 on are labels */
 resource 'DITL' (131, "SETTINGS_DITL") { {
-    { 46, 230, 66, 304 },  Button { enabled, "Save" };
-    { 14, 16, 32, 304 },   CheckBox { enabled, "Open channels in tabs" }
+    { 332, 346, 352, 420 }, Button { enabled, "Save" };
+    { 26, 20, 44, 300 },    CheckBox { enabled, "Open channels in tabs" };
+    { 44, 20, 62, 300 },    CheckBox { enabled, "Show the Users window" };
+    { 62, 20, 80, 300 },    CheckBox { enabled, "Show timestamps" };
+    { 108, 20, 126, 300 },  CheckBox { enabled, "Connect at launch" };
+    { 130, 192, 146, 418 }, EditText { enabled, "" };
+    { 192, 192, 208, 418 }, EditText { enabled, "" };
+    { 216, 192, 232, 418 }, EditText { enabled, "" };
+    { 240, 192, 256, 418 }, EditText { enabled, "" };
+    { 286, 20, 304, 190 },  CheckBox { enabled, "Play sounds" };
+    { 286, 196, 304, 420 }, CheckBox { enabled, "Accept DCC files automatically" };
+    { 304, 196, 322, 420 }, CheckBox { enabled, "Passive DCC (behind a router)" };
+    { 8, 10, 24, 200 },     StaticText { disabled, "Windows" };
+    { 90, 10, 106, 200 },   StaticText { disabled, "Connection" };
+    { 130, 20, 146, 186 },  StaticText { disabled, "Commands after connecting:" };
+    { 150, 192, 164, 418 }, StaticText { disabled, "Separate commands with ;" };
+    { 172, 10, 188, 200 },  StaticText { disabled, "Messages" };
+    { 192, 20, 208, 186 },  StaticText { disabled, "Quit message:" };
+    { 216, 20, 232, 186 },  StaticText { disabled, "Away message:" };
+    { 240, 20, 256, 186 },  StaticText { disabled, "Finger reply:" };
+    { 266, 10, 282, 200 },  StaticText { disabled, "Sounds and DCC" }
 } };
 
 /* certificate questions (irc.c). 300: a new server, Yes is the default.

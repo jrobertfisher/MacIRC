@@ -93,15 +93,74 @@ struct setting connect_defs[] = {
 };
 
 struct setting settings_defs[] = {
-	{ "Channels in tabs",	SETTING_BOOL,		0, 0, 1,
-		"0",				SETTINGS_USE_TABS_ID,
+	{ "Channels in tabs",	SETTING_BOOL,	0, 0, 1,
+		"0",	SETTINGS_USE_TABS_ID,
 		offsetof(struct settings, use_tabs),
 		member_size(struct settings, use_tabs) },
+	{ "Users window",	SETTING_BOOL,	0, 0, 1,
+		"1",	SETTINGS_SHOW_USERLIST_ID,
+		offsetof(struct settings, show_userlist),
+		member_size(struct settings, show_userlist) },
+	{ "Timestamps",	SETTING_BOOL,	0, 0, 1,
+		"1",	SETTINGS_TIMESTAMPS_ID,
+		offsetof(struct settings, timestamps),
+		member_size(struct settings, timestamps) },
+	{ "Connect at launch",	SETTING_BOOL,	0, 0, 1,
+		"1",	SETTINGS_AUTOCONNECT_ID,
+		offsetof(struct settings, autoconnect),
+		member_size(struct settings, autoconnect) },
+	{ "Commands after connecting",	SETTING_STRING,	SETTING_FLAG_ALLOW_BLANK, 0, 199,
+		"",	SETTINGS_AUTOEXEC_ID,
+		offsetof(struct settings, autoexec),
+		member_size(struct settings, autoexec) },
+	{ "Quit message",	SETTING_STRING,	SETTING_FLAG_ALLOW_BLANK, 0, 99,
+		"",	SETTINGS_QUIT_MSG_ID,
+		offsetof(struct settings, quit_msg),
+		member_size(struct settings, quit_msg) },
+	{ "Away message",	SETTING_STRING,	SETTING_FLAG_ALLOW_BLANK, 0, 99,
+		"Away",	SETTINGS_AWAY_MSG_ID,
+		offsetof(struct settings, away_msg),
+		member_size(struct settings, away_msg) },
+	{ "Finger reply",	SETTING_STRING,	SETTING_FLAG_ALLOW_BLANK, 0, 99,
+		"",	SETTINGS_FINGER_ID,
+		offsetof(struct settings, finger),
+		member_size(struct settings, finger) },
+	{ "Play sounds",	SETTING_BOOL,	0, 0, 1,
+		"1",	SETTINGS_SOUNDS_ID,
+		offsetof(struct settings, sounds),
+		member_size(struct settings, sounds) },
+	{ "Accept DCC automatically",	SETTING_BOOL,	0, 0, 1,
+		"0",	SETTINGS_DCC_AUTO_ID,
+		offsetof(struct settings, dcc_auto),
+		member_size(struct settings, dcc_auto) },
+	{ "Passive DCC",	SETTING_BOOL,	0, 0, 1,
+		"0",	SETTINGS_DCC_PASSIVE_ID,
+		offsetof(struct settings, dcc_passive),
+		member_size(struct settings, dcc_passive) },
 };
 
 void settings_find_prefs_folder(short *vrefnum, long *dirid);
 bool settings_edit(struct setting *defs, size_t defs_count, short dlog_id,
   bool use_defaults);
+
+/* MacIRC: File > Settings' defaults, for a first launch (the Connect
+   dialog saves the file with these in it) */
+static void
+settings_apply_defaults(struct settings *t)
+{
+	size_t n;
+	struct setting *s;
+	char *d;
+
+	for (n = 0; n < nitems(settings_defs); n++) {
+		s = &settings_defs[n];
+		d = (char *)t + s->offset;
+		if (s->type == SETTING_BOOL)
+			d[0] = (s->sdefault[0] == '1');
+		else if (s->type == SETTING_STRING)
+			strlcpy(d, s->sdefault, s->size);
+	}
+}
 
 bool
 settings_load(void)
@@ -114,6 +173,7 @@ settings_load(void)
 	long len, rlen, dirid;
 	Handle h;
 	
+	settings_apply_defaults(&settings);
 	GetSystemSubfolder(kPreferencesFolderType, true, &vrefnum, &dirid);
 
 	pb.ioParam.ioNamePtr = (StringPtr)&fn;
@@ -292,8 +352,10 @@ settings_edit(struct setting *defs, size_t defs_count, short dlog_id,
 			SetIText(ihandle, stmp);
 			break;
 		case SETTING_BOOL:
-			SetCtlValue(ihandle, (use_defaults ? s->sdefault[0] :
-			  sdata[0]) == 1);
+			/* MacIRC: defaults are written "0"/"1"; Wallops compared
+			   them with the number 1, so "on" defaults came out off */
+			SetCtlValue(ihandle, use_defaults ? s->sdefault[0] == '1' :
+			  sdata[0] == 1);
 			break;
 		default:
 			panic("Unknown setting type %d", s->type);

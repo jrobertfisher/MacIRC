@@ -55,6 +55,8 @@ void irc_do_mode_to_users(struct irc_connection *conn, char *channel_name,
 
 #define IRC_CAN_SEND(conn) ((conn)->send_pb.ioResult <= 0)
 
+static void irc_run_autoexec(struct irc_connection *conn);
+
 static char *irc_reply_dest(struct irc_connection *conn, const char *nick);
 
 struct irc_connections_head irc_connections_list =
@@ -849,6 +851,34 @@ irc_process_server(struct irc_connection *conn)
 						  user->nick, PROGRAM_NAME, get_version(false),
 						  gestalt_machine_type());
 					}
+				} else if (strcmp(msg.arg[0], conn->nick) == 0 &&
+				  (strncmp(msg.msg + 1, "PING", 4) == 0 ||
+				  strncmp(msg.msg + 1, "TIME", 4) == 0 ||
+				  strncmp(msg.msg + 1, "FINGER", 6) == 0)) {
+					/* MacIRC: answer PING (echo it back), TIME and
+					   FINGER (File > Settings) sent to us */
+					char reply[200];
+					if (msg.msg[1] == 'P')
+						strlcpy(reply, msg.msg + 1, sizeof(reply));
+					else if (msg.msg[1] == 'T') {
+						DateTimeRec dt;
+						unsigned long now;
+						GetDateTime(&now);
+						SecondsToDate(now, &dt);
+						snprintf(reply, sizeof(reply),
+						  "TIME %04d-%02d-%02d %02d:%02d:%02d",
+						  dt.year, dt.month, dt.day, dt.hour,
+						  dt.minute, dt.second);
+					} else
+						snprintf(reply, sizeof(reply), "FINGER %s",
+						  settings.finger[0] ? settings.finger :
+						  settings.realname);
+					irc_printf(conn, "NOTICE %s :\1%s\1\r\n",
+					  user->nick, reply);
+					chatter_printf(conn->chatter, conn, NULL,
+					  "$B***$0 %s asked for CTCP $B%.*s$0",
+					  user->nick, (int)strcspn(msg.msg + 1, " "),
+					  msg.msg + 1);
 				} else {
 					chatter_printf(conn->chatter, conn, msg.arg[0],
 					  "$B*** %s ($0%s@%s$B)$0 requested unknown CTCP "
@@ -1339,11 +1369,13 @@ irc_process_server(struct irc_connection *conn)
 			return true;
 		goto print_msg;
 	case 376:
-		/* end of MOTD */
-		if (conn->channel_autojoin && conn->channel_autojoin[0] &&
-		  !conn->did_autojoin) {
-			irc_printf(conn, "JOIN %s\r\n", conn->channel_autojoin);
+	case 422:
+		/* end of MOTD (or no MOTD) */
+		if (!conn->did_autojoin) {
 			conn->did_autojoin = true;
+			if (conn->channel_autojoin && conn->channel_autojoin[0])
+				irc_printf(conn, "JOIN %s\r\n", conn->channel_autojoin);
+			irc_run_autoexec(conn);
 		}
 		if (conn->hide_motd)
 			return true;
@@ -1624,7 +1656,8 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 		return true;
 	}
 	if (strcasecmp(arg0, "away") == 0) {
-		irc_printf(conn, "AWAY :%s\r\n", args ? args : "Away");
+		irc_printf(conn, "AWAY :%s\r\n", args ? args :
+		  settings.away_msg[0] ? settings.away_msg : "Away");
 		return true;
 	}
 	if (strcasecmp(arg0, "back") == 0) {
@@ -2078,9 +2111,28 @@ irc_create_channel(struct irc_connection *conn, char *channame)
 	return channel;
 }
 
+/* MacIRC: File > Settings' "Commands after connecting", separated by ; */
+static void
+irc_run_autoexec(struct irc_connection *conn)
+{
+	char buf[sizeof(settings.autoexec)], *p, *cmd;
+
+	strlcpy(buf, settings.autoexec, sizeof(buf));
+	p = buf;
+	while ((cmd = strsep(&p, ";")) != NULL) {
+		while (*cmd == ' ')
+			cmd++;
+		if (*cmd == '\0')
+			continue;
+		irc_process_input(conn, NULL, NULL, cmd);
+	}
+}
+
 void
 irc_quit_with_message(struct irc_connection *conn, char *str)
 {
+	if (str == NULL && settings.quit_msg[0])
+		str = settings.quit_msg;	/* MacIRC: File > Settings */
 	if (str)
 		irc_printf(conn, "QUIT :%s\r\n", str);
 	else

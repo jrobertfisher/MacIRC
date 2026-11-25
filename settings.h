@@ -42,7 +42,18 @@
 #define DEFAULT_TLS				"1"
 
 #define SETTINGS_DLOG_ID		129
-#define SETTINGS_USE_TABS_ID	2
+/* File > Settings items (DITL 131) */
+#define SETTINGS_USE_TABS_ID		2
+#define SETTINGS_SHOW_USERLIST_ID	3
+#define SETTINGS_TIMESTAMPS_ID		4
+#define SETTINGS_AUTOCONNECT_ID		5
+#define SETTINGS_AUTOEXEC_ID		6
+#define SETTINGS_QUIT_MSG_ID		7
+#define SETTINGS_AWAY_MSG_ID		8
+#define SETTINGS_FINGER_ID		9
+#define SETTINGS_SOUNDS_ID		10
+#define SETTINGS_DCC_AUTO_ID		11
+#define SETTINGS_DCC_PASSIVE_ID		12
 
 /* the MacIRC Preferences file: this struct as it is in memory. A file
    with another version or size is ignored (MacIRC starts from the
@@ -61,6 +72,17 @@ struct settings {
 	unsigned char tls;		/* a secure connection */
 	unsigned char use_tabs;		/* channels in tabs, not windows */
 	unsigned long ignores;
+	/* File > Settings */
+	unsigned char autoconnect;	/* connect at launch */
+	unsigned char show_userlist;	/* the Users window */
+	unsigned char timestamps;	/* [hh:mm] on each message */
+	unsigned char sounds;		/* play sounds for events */
+	unsigned char dcc_auto;		/* accept DCC files without asking */
+	unsigned char dcc_passive;	/* passive DCC (behind a router) */
+	char autoexec[200];		/* commands run after connecting, ;-separated */
+	char quit_msg[100];		/* blank: "MacIRC 1.0 on a <Mac>" */
+	char away_msg[100];		/* /away with no message */
+	char finger[100];		/* CTCP FINGER reply */
 };
 
 extern struct settings settings;

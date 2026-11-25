@@ -1408,9 +1408,11 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 	/* MacIRC: the Toolbox's own date conversion; the C library's
 	   localtime/strftime expect Unix time and time zone settings that
 	   classic Mac OS doesn't have */
-	SecondsToDate(now, &dt);
-	len += snprintf(buf + len, sizeof(buf) - len, "$B[%02d:%02d]$0 ",
-	  dt.hour, dt.minute);
+	if (settings.timestamps) {
+		SecondsToDate(now, &dt);
+		len += snprintf(buf + len, sizeof(buf) - len, "$B[%02d:%02d]$0 ",
+		  dt.hour, dt.minute);
+	}
 	dlog("printf: formatting");
 	  
 	va_start(argptr, format);

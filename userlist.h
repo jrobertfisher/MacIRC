@@ -13,4 +13,7 @@ void userlist_init(void);
 /* a channel's users or modes changed */
 void userlist_changed(void);
 
+/* File > Settings' "Show the Users window" */
+void userlist_show(bool show);
+
 #endif

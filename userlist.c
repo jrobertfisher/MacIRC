@@ -145,6 +145,17 @@ userlist_init(void)
 }
 
 void
+userlist_show(bool show)
+{
+	if (ul.win == NULL)
+		return;
+	if (show && !ul.focusable->visible)
+		focusable_show(ul.focusable);
+	else if (!show && ul.focusable->visible)
+		focusable_hide(ul.focusable);
+}
+
+void
 userlist_changed(void)
 {
 	ul.dirty = true;
