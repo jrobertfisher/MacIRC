@@ -196,7 +196,6 @@ void GetSystemSubfolder(OSType folder, bool create, short *vRefNumP,
 
 char * gestalt_machine_type(void);
 char * get_version(bool long_version);
-bool screen_saver_running(void);
 
 short FontHeight(short font_id, short size);
 void DrawGrowIconOnly(WindowPtr win);

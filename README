@@ -14,10 +14,7 @@ See http://jcs.org/wallops for more information and vesion history
 	background. When your nick is mentioned in a channel, a Notification
 	Manager alert is generated to blink the Apple menu icon in the screen
 	corner.  Clicking it and bringing up Wallops from the MultiFinder menu
-	will show the window and cancel the alert.  If your screensaver is running
-	and you have Pushover settings filled out, a Pushover alert can be sent to
-	your devices while you're away from your Mac.  Note: Pushover alerts are
-	sent over plaintext HTTP.
+	will show the window and cancel the alert.
 - Supports selective ignoring of certain channel events such as joins,
 	parts/quits, and nick changes.
 - Supports tab completion of nicks at the beginning of messages to a channel

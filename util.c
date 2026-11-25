@@ -1541,19 +1541,6 @@ get_version(bool long_version)
 	return vers_s;
 }
 
-bool
-screen_saver_running(void)
-{
-	short error;
-	long resp;
-
-	error = Gestalt('SAVR', &resp);			/* gestaltScreenSaverAttr */
-	if (error == 0 && (resp & (1 << 1)))	/* gestaltSaverAsleep */
-		return true;
-
-	return false;
-}
-
 /*
  * General Mac-specific GUI functions
  */

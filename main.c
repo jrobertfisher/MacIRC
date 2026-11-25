@@ -504,9 +504,8 @@ handle_exit(void)
 void
 notify(struct focusable *focusable, char *msg, char *titlefmt, ...)	
 {
-	static char title[250];
-	va_list argptr;
-	
+	(void)msg;
+	(void)titlefmt;
 	if (focusable && !focusable->visible) {
 		memset(&notification, 0, sizeof(notification));
 		notification.qType = nmType;
@@ -514,16 +513,6 @@ notify(struct focusable *focusable, char *msg, char *titlefmt, ...)
 		notification.nmSound = (Handle)-1;
 		notification.nmIcon = GetResource('SICN', NOTIFICATION_ICON_ID);
 		NMInstall(&notification);
-	}
-	
-	if (msg && screen_saver_running()) {
-		va_start(argptr, titlefmt);
-		vsnprintf(title, sizeof(title), titlefmt, argptr);
-		va_end(argptr);
-
-		/* MacIRC: Wallops sent this to Pushover over plain HTTP here;
-		   removed (a paid service, and unencrypted) */
-		(void)title;
 	}
 }
 
