@@ -138,6 +138,7 @@ struct chatter_tab * chatter_add_tab(struct chatter *chatter,
   Rect *win_bounds, struct irc_connection *conn,
   struct irc_channel *channel, char *query_nick);
 void chatter_close_tab(struct chatter *chatter, struct chatter_tab *tab);
+void chatter_handle_key(struct chatter *chatter, EventRecord *event);
 struct chatter_tab * chatter_find_tab(struct chatter *chatter,
   struct irc_connection *conn, char *dest_tab);
 

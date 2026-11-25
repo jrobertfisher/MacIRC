@@ -20,6 +20,7 @@
 #include "chatter.h"
 #include "irc.h"
 #include "settings.h"
+#include "inputline.h"
 #include "util.h"
 #include "debuglog.h"
 #include "utf8.h"
@@ -46,7 +47,6 @@ void chatter_autoscroll(struct chatter *chatter, TEHandle te,
   ControlHandle scroller, bool force);
 void chatter_set_input(struct chatter *chatter, char *input, size_t len);
 short chatter_wait_type(struct focusable *focusable);
-void chatter_key_down(struct focusable *focusable, EventRecord *event);
 void chatter_mouse_down(struct focusable *focusable, EventRecord *event);
 void chatter_resize(struct focusable *focusable, EventRecord *event);
 bool chatter_menu(struct focusable *focusable, short menu, short item);
@@ -141,7 +141,7 @@ chatter_new_window(bool child)
 	focusable->cookie = chatter;
 	focusable->wait_type = chatter_wait_type;
 	focusable->idle = chatter_idle;
-	focusable->key_down = chatter_key_down;
+	focusable->key_down = inputline_key;	/* MacIRC: typing goes to the Input Line */
 	focusable->mouse_down = chatter_mouse_down;
 	focusable->update = chatter_update;
 	focusable->close = chatter_close;
@@ -226,10 +226,11 @@ chatter_layout(struct chatter *chatter, bool init, Rect *win_bounds)
 	if (win_bounds == NULL)
 		win_bounds = &chatter->win->portRect;
 
-	/* input */
+	/* input: MacIRC keeps the field (Return and Tab completion work on it)
+	   but gives it no room; the Input Line window is where you type */
 	bounds.left = win_bounds->left + 3;
 	bounds.right = win_bounds->right - SCROLLBAR_WIDTH + 1 - 3;
-	bounds.top = win_bounds->bottom - SCROLLBAR_WIDTH + 1;
+	bounds.top = win_bounds->bottom;
 	bounds.bottom = win_bounds->bottom;
 	inset_bounds = bounds;
 	inset_bounds.top += 1;
@@ -1248,9 +1249,8 @@ done:
 }
 
 void
-chatter_key_down(struct focusable *focusable, EventRecord *event)
+chatter_handle_key(struct chatter *chatter, EventRecord *event)
 {
-	struct chatter *chatter = (struct chatter *)(focusable->cookie);
 	struct chatter_tab *tab = chatter->current_tab, *ttab;
 	TERec *te;
 	short n;

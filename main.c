@@ -23,6 +23,7 @@
 #include "util.h"
 #include "debuglog.h"
 #include "macentropy.h"
+#include "inputline.h"
 
 NMRec notification = { 0 };
 struct settings settings;
@@ -94,6 +95,7 @@ main(void)
 		panic("No Window menu");
 	update_menu();
 	dlog("main: menus ready");
+	inputline_init();
 #ifdef MALLOC_DEBUG
 	debug_menu = NewMenu(DEBUG_MENU_DUMP_ID, "\pDebug");
 	AppendMenu(debug_menu, "\pDump Allocations");
