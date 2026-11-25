@@ -17,7 +17,7 @@
 #include <OSUtils.h>
 #include <Files.h>
 #include <Folders.h>
-#include <GestaltEqu.h>
+#include <Gestalt.h>
 #include <Traps.h>
 #include <stddef.h>
 #include <stdio.h>

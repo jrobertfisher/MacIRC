@@ -16,7 +16,7 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "dnr.h"
+/* MacIRC: Apple's dnr.h is not used; see resolve.c */
 #include "http.h"
 #include "util.h"
 

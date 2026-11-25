@@ -3,10 +3,24 @@
  */
  
 #include "MacTCP.h"
-#include "dnr.h"
+/* MacIRC: Apple's dnr.h is not used; see resolve.c */
 
 #ifndef __TCP_H__
 #define __TCP_H__
+
+/* MacIRC: MacTCP's "established" connection state (newer MacTCP.h
+   headers don't name it) */
+#ifndef ConnectionStateEstablished
+#define ConnectionStateEstablished 8
+#endif
+
+/* MacIRC: the MacTCP resolver's host record (its layout, from MacTCP's
+   documented interface; Apple's AddressXlation.h is not included) */
+struct hostInfo {
+	long rtnCode;
+	char cname[255];
+	unsigned long addr[4];
+};
 
 typedef struct
 {

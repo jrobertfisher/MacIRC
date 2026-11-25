@@ -49,10 +49,9 @@
 
 /* THINK C Project must have a header of "#include <MacHeaders>" */
 
-#include <GestaltEqu.h>
+#include <Gestalt.h>
 #include <Folders.h>
 #include <Script.h>
-#include <SetUpA4.h>
 #include <Traps.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -1906,14 +1905,16 @@ PasswordDialogFieldFinish(void)
 }
 
 /* (*(some_te))->caretHook = NullCaretHook; */
-pascal void
-NullCaretHook(void)
-{
-	asm {
-		move.l	(a7)+,d0
-		rts
-	}
-}
+/* MacIRC: in GCC's assembler; drops the return address so the caret
+   is never drawn, as Wallops' THINK C version did. Pascal functions
+   have upper-case names, as in MPW. */
+pascal void NullCaretHook(void);
+__asm__(
+	".text\n"
+	".globl NULLCARETHOOK\n"
+	"NULLCARETHOOK:\n"
+	"\tmove.l %sp@+,%d0\n"
+	"\trts\n");
 
 static bool menu_bar_hidden = false;
 static short old_mbar_height;
@@ -1933,7 +1934,7 @@ HideMenuBar(void)
 	mbar_save_region = NewRgn();
 	mbar_region = NewRgn();
 	
-	MBarHeight = 0;
+	LMSetMBarHeight(0);
 	CopyRgn(GetGrayRgn(), mbar_save_region);
 	RectRgn(mbar_region, &mbar_rect);
 	UnionRgn(GetGrayRgn(), mbar_region, GetGrayRgn());
@@ -1957,7 +1958,7 @@ RestoreHiddenMenuBar(void)
 		return;
 	
 	CopyRgn(mbar_save_region, GetGrayRgn());
-	MBarHeight = old_mbar_height;
+	LMSetMBarHeight(old_mbar_height);
 	
 	RectRgn(mbar_save_region, &mbar_rect);
 	win = (WindowPeek)FrontWindow();
@@ -2112,6 +2113,12 @@ strsep(char **stringp, const char *delim)
 	return (NULL);
 }
  
+/*
+ * MacIRC: Wallops' own snprintf/vsnprintf (below) were built on THINK C's
+ * private FILE structure; Retro68's C library has real ones, so these are
+ * left out.
+ */
+#if 0
 static struct format {
 	unsigned 		leftJustify : 1;
 	unsigned 		forceSign : 1;
@@ -2455,3 +2462,4 @@ vsnprintf(char *s, size_t size, const char *fmt, void *p)
 		
 	return(n);
 }
+#endif /* Wallops' snprintf */

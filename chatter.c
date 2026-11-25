@@ -658,7 +658,7 @@ chatter_draw_tab_bar(struct chatter *chatter)
 	r.bottom = (*(chatter->input_te))->viewRect.top;
 	r.top = r.bottom - TAB_BAR_HEIGHT;
 	HUnlock(chatter->input_te);
-	FillRect(&r, tab_bar_pattern);
+	FillRect(&r, &tab_bar_pattern);
 	
 	r.left--;
 	r.right++;
@@ -1159,9 +1159,11 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 	GrafPtr old_port;
 	va_list argptr;
 	size_t len, n, buf_out_len, in_this_style;
-	time_t now = Time;
+	time_t now;
 	short line_height = 0;
 	bool stop_formatting = false, had_activity;
+
+	GetDateTime((unsigned long *)&now);    /* THINK C's Time global */
 
 	len = 0;
 	
@@ -1214,7 +1216,7 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 				scrp_rec->scrpNStyles++;
 				if (scrp_rec->scrpNStyles >= CHATTER_SCRAP_ELEMENTS) {
 					warn("chatter_printf: too many elements");
-					return;
+					return 0;
 				}
 				prev_scrp_ele = scrp_ele;
 				scrp_ele = &scrp_rec->scrpStyleTab[

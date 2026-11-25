@@ -221,7 +221,5 @@ size_t strlcat(char *dst, const char *src, size_t dsize);
 size_t strlcpy(char *dst, const char *src, size_t dsize);
 char * strndup(const char *str, size_t maxlen);
 char * strsep(char **stringp, const char *delim);
-short snprintf(char *s, size_t size, const char *fmt, ...);
-short vsnprintf(char *s, size_t size, const char *fmt, void *p);
 
 #endif
