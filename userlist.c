@@ -77,6 +77,68 @@ static void ul_update(struct focusable *f, EventRecord *e);
 static void ul_mouse_down(struct focusable *f, EventRecord *e);
 static void ul_idle(struct focusable *f, EventRecord *e);
 static bool ul_quit(struct focusable *f);
+static void ul_resize(struct focusable *f, EventRecord *e);
+
+/* places the list, mode switches and buttons for the window's size: the
+   buttons (three rows of three) along the bottom, above the size box;
+   the mode switches above them; the nick rows fill the rest */
+static void
+ul_layout(void)
+{
+	short n, w, h, y, bw;
+
+	w = ul.win->portRect.right;
+	h = ul.win->portRect.bottom;
+	bw = (w - 8) / 3;
+	y = h - 16 - UL_BTN_ROWS * (UL_BTN_H + 3);
+	for (n = 0; n < B_COUNT; n++) {
+		MoveControl(ul.btn[n], 4 + (n % 3) * bw,
+		  y + (n / 3) * (UL_BTN_H + 3));
+		SizeControl(ul.btn[n], bw - 3, UL_BTN_H);
+	}
+	y -= UL_MODES_H + 4;
+	for (n = 0; n < 8; n++)
+		SetRect(&ul.mode_r[n], 4 + n * ((w - 8) / 8), y,
+		  4 + n * ((w - 8) / 8) + (w - 8) / 8 - 2, y + UL_MODES_H);
+	SetRect(&ul.list_r, 1, 1, w - UL_SB, y - 4);
+	MoveControl(ul.sb, w - UL_SB, -1);
+	SizeControl(ul.sb, UL_SB + 1, y - 2);
+}
+
+/* the size box alone (DrawGrowIcon also draws scroll bar lines) */
+static void
+ul_draw_grow(void)
+{
+	Rect r = ul.win->portRect;
+	RgnHandle old = NewRgn();
+
+	GetClip(old);
+	r.left = r.right - 15;
+	r.top = r.bottom - 15;
+	ClipRect(&r);
+	DrawGrowIcon(ul.win);
+	SetClip(old);
+	DisposeRgn(old);
+}
+
+static void
+ul_resize(struct focusable *f, EventRecord *e)
+{
+	Rect limits;
+	long size;
+
+	(void)f;
+	SetRect(&limits, 150, 200, screenBits.bounds.right,
+	  screenBits.bounds.bottom);
+	size = GrowWindow(ul.win, e->where, &limits);
+	if (size == 0)
+		return;
+	SetPort(ul.win);
+	SizeWindow(ul.win, LoWord(size), HiWord(size), true);
+	ul_layout();
+	EraseRect(&ul.win->portRect);
+	InvalRect(&ul.win->portRect);
+}
 
 static short
 ul_rows_visible(void)
@@ -88,7 +150,7 @@ void
 userlist_init(void)
 {
 	Rect bounds, r;
-	short n, w, h, y, bw;
+	short n;
 
 	ul.focusable = xmalloczero(sizeof(struct focusable));
 	if (ul.focusable == NULL)
@@ -98,37 +160,23 @@ userlist_init(void)
 	bounds.left = bounds.right - UL_WIDTH;
 	bounds.top += GetMBarHeight() + 24;
 	bounds.bottom = bounds.top + UL_HEIGHT;
-	ul.win = NewWindow(0L, &bounds, "\pUsers", true, noGrowDocProc,
+	ul.win = NewWindow(0L, &bounds, "\pUsers", true, documentProc,
 	  (WindowPtr)-1L, false, 0);
 	if (ul.win == NULL)
 		return;
 	SetPort(ul.win);
-	w = ul.win->portRect.right;
-	h = ul.win->portRect.bottom;
 
-	/* buttons along the bottom, three rows of three */
-	bw = (w - 8) / 3;
-	y = h - 4 - UL_BTN_ROWS * (UL_BTN_H + 3);
+	/* the controls; ul_layout() places them */
+	SetRect(&r, 0, 0, 10, 10);
 	for (n = 0; n < B_COUNT; n++) {
 		Str255 t;
-		SetRect(&r, 4 + (n % 3) * bw, y + (n / 3) * (UL_BTN_H + 3),
-		  4 + (n % 3) * bw + bw - 3, y + (n / 3) * (UL_BTN_H + 3) + UL_BTN_H);
 		t[0] = strlen(btn_name[n]);
 		memcpy(t + 1, btn_name[n], t[0]);
 		ul.btn[n] = NewControl(ul.win, &r, t, true, 0, 0, 1,
 		  pushButProc, 0);
 	}
-
-	/* the mode switches above the buttons */
-	y -= UL_MODES_H + 4;
-	for (n = 0; n < 8; n++)
-		SetRect(&ul.mode_r[n], 4 + n * ((w - 8) / 8), y,
-		  4 + n * ((w - 8) / 8) + (w - 8) / 8 - 2, y + UL_MODES_H);
-
-	/* the nick rows and their scroll bar fill the rest */
-	SetRect(&ul.list_r, 1, 1, w - UL_SB, y - 4);
-	SetRect(&r, w - UL_SB, 0, w + 1, y - 3);
 	ul.sb = NewControl(ul.win, &r, "\p", true, 0, 0, 0, scrollBarProc, 0);
+	ul_layout();
 
 	ul.selected = -1;
 	ul.balloon = -1;
@@ -138,6 +186,7 @@ userlist_init(void)
 	ul.focusable->mouse_down = ul_mouse_down;
 	ul.focusable->key_down = inputline_key;   /* typing goes to the Input Line */
 	ul.focusable->idle = ul_idle;
+	ul.focusable->resize = ul_resize;
 	ul.focusable->quit = ul_quit;
 	ul.focusable->visible = true;
 	focusable_add(ul.focusable);
@@ -322,6 +371,7 @@ ul_update(struct focusable *f, EventRecord *e)
 	DrawControls(ul.win);
 	ul_draw_rows();
 	ul_draw_modes();
+	ul_draw_grow();
 	TextFont(systemFont);
 	TextSize(12);
 }
