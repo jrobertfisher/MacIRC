@@ -1047,6 +1047,22 @@ irc_process_server(struct irc_connection *conn)
 					chatter_printf(conn->chatter, conn, NULL,
 					  "$/%s",
 					  msg.msg);
+			} else if (msg.msg[0] == '\1') {
+				/* MacIRC: a CTCP reply (PING, VERSION, TIME...) */
+				char *reply = msg.msg + 1, *end;
+				user = irc_parse_user(msg.source);
+				if ((end = strchr(reply, '\1')))
+					*end = '\0';
+				if (strncmp(reply, "PING ", 5) == 0)
+					chatter_printf(conn->chatter, conn, NULL,
+					  "$B***$0 Ping reply from %s: %ld.%02ld seconds",
+					  user->nick, (long)((TickCount() - strtoul(reply + 5,
+					  NULL, 10)) / 60), (long)(((TickCount() -
+					  strtoul(reply + 5, NULL, 10)) % 60) * 100 / 60));
+				else
+					chatter_printf(conn->chatter, conn, NULL,
+					  "$B***$0 CTCP reply from %s:$/ %s", user->nick,
+					  reply);
 			} else {
 				/* user notice */
 				user = irc_parse_user(msg.source);
@@ -1106,6 +1122,15 @@ irc_process_server(struct irc_connection *conn)
 				strlcpy(channel->topic, msg.msg, sizeof(channel->topic));
 			return true;
 		}
+		if (strcmp(msg.cmd, "INVITE") == 0) {
+			/* MacIRC */
+			user = irc_parse_user(msg.source);
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 %s invites you to $B%s$0 (type /join %s)",
+			  user->nick, msg.msg[0] ? msg.msg : msg.arg[1],
+			  msg.msg[0] ? msg.msg : msg.arg[1]);
+			return true;
+		}
 		if (strcmp(msg.cmd, "WALLOPS") == 0) {
 			chatter_printf(conn->chatter, conn, NULL,
 			  "$B***$0 Wallops from $B%s$0:$/ %s",
@@ -1134,8 +1159,12 @@ irc_process_server(struct irc_connection *conn)
 	case 255:
 	case 265:
 	case 266:
-		/* server stats, unhelpful */
-		return true;
+		/* server stats: shown only after /lusers (MacIRC) */
+		if (!conn->show_stats)
+			return true;
+		if (msg.code == 266)
+			conn->show_stats = false;
+		goto generic;
 	case 221:
 		/* user mode */
 		chatter_printf(conn->chatter, conn, NULL,
@@ -1404,9 +1433,78 @@ irc_process_server(struct irc_connection *conn)
 		  "$B***$0$/ %s",
 		  msg.msg);
 		return true;
+	/* MacIRC: replies Wallops didn't format */
+	case 301:
+		/* away */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 %s is away:$/ %s", msg.arg[1], msg.msg);
+		return true;
+	case 302:
+	case 303:
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 %s$/ %s", msg.code == 303 ? "On IRC:" : "Userhost:",
+		  msg.msg[0] ? msg.msg : "(nobody)");
+		return true;
+	case 321:
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Channel list: channel (users) topic");
+		return true;
+	case 322:
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 $B%s$0 (%s)$/ %s", msg.arg[1], msg.arg[2], msg.msg);
+		return true;
+	case 323:
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 End of channel list");
+		return true;
+	case 314:
+		/* whowas */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*** %s was ($0%s@%s$B)$0$/ %s",
+		  msg.arg[1], msg.arg[2], msg.arg[3], msg.msg);
+		return true;
+	case 341:
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Invited %s to %s", msg.arg[1], msg.arg[2]);
+		return true;
+	case 351:
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Server %s runs %s$/ %s", msg.arg[2], msg.arg[1],
+		  msg.msg);
+		return true;
+	case 364:
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Link: %s - %s$/ %s", msg.arg[1], msg.arg[2], msg.msg);
+		return true;
+	case 367:
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Ban on %s: $B%s$0 (set by %s)", msg.arg[1],
+		  msg.arg[2], msg.arg[3][0] ? msg.arg[3] : "?");
+		return true;
+	case 391:
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Time on %s:$/ %s", msg.arg[1], msg.msg);
+		return true;
 	default:
-		goto unknown;
+		goto generic;
 	}
+
+generic:
+	/* MacIRC: any other reply, readably: the arguments after our own nick,
+	   then the text; errors (400-599) marked as such */
+	{
+		char text[512];
+		short a, len = 0;
+
+		text[0] = '\0';
+		for (a = 1; a < IRC_MSG_MAX_ARGS && msg.arg[a][0]; a++)
+			len += snprintf(text + len, sizeof(text) - len, "%s ",
+			  msg.arg[a]);
+		chatter_printf(conn->chatter, conn, NULL, "%s%s$/ %s",
+		  (msg.code >= 400 && msg.code < 600) ? "$B*!*$0 " : "$B***$0 ",
+		  text, msg.msg);
+	}
+	return true;
 	
 print_msg:
 	chatter_printf(conn->chatter, conn, NULL,
@@ -1415,11 +1513,175 @@ print_msg:
 	return true;
 	
 unknown:
+	/* MacIRC: a message MacIRC has no special handling for, readably:
+	   who sent it, the command and its arguments, then the text */
+	{
+		char text[512];
+		short a, len = 0;
+
+		text[0] = '\0';
+		for (a = 0; a < IRC_MSG_MAX_ARGS && msg.arg[a][0]; a++)
+			len += snprintf(text + len, sizeof(text) - len, "%s ",
+			  msg.arg[a]);
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 %s %s %s$/ %s", msg.source[0] ? msg.source : "server",
+		  msg.cmd, text, msg.msg);
+	}
+	return true;
+}
+
+/* MacIRC: an optional leading #channel in args, else the current tab's */
+static char *
+irc_channel_arg(char **args, struct irc_channel *channel)
+{
+	if (*args && ((*args)[0] == '#' || (*args)[0] == '&'))
+		return strsep(args, " ");
+	return channel ? channel->name : NULL;
+}
+
+/* MacIRC: commands Wallops didn't have. Returns true if arg0 was one. */
+static bool
+irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
+  char *query_nick, char *arg0, char *args)
+{
+	char *chan, *who;
+	static const char *simple[] = {
+		/* sent as the server command, with any arguments */
+		"motd", "info", "admin", "links", "time", "version", "lusers",
+		"ison", "userhost", "whowas", "oper", "knock", "stats", NULL
+	};
+	short i;
+
+	if (strcasecmp(arg0, "help") == 0) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Commands: /join /part /cycle /msg /query /notice /me "
+		  "/nick /away /back /list /names /topic /invite /kick /ban "
+		  "/unban /kb /op /deop /voice /devoice /mode /umode /who /whois "
+		  "/whowas /ctcp /ping /version /time /motd /lusers /info /admin "
+		  "/links /ison /userhost /oper /knock /stats /monitor /quote "
+		  "/clear /close /connect /server /reconnect /disconnect /quit");
+		return true;
+	}
+	if (strcasecmp(arg0, "list") == 0) {
+		irc_printf(conn, "LIST%s%s\r\n", args ? " " : "", args ? args : "");
+		return true;
+	}
+	if (strcasecmp(arg0, "names") == 0) {
+		chan = irc_channel_arg(&args, channel);
+		irc_printf(conn, "NAMES%s%s\r\n", chan ? " " : "", chan ? chan : "");
+		return true;
+	}
+	if (strcasecmp(arg0, "notice") == 0) {
+		who = args ? strsep(&args, " ") : NULL;
+		if (who == NULL || args == NULL)
+			goto not_enough;
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B-> -%s-$0$/ %s", who, args);
+		irc_printf(conn, "NOTICE %s :%s\r\n", who, args);
+		return true;
+	}
+	if (strcasecmp(arg0, "away") == 0) {
+		irc_printf(conn, "AWAY :%s\r\n", args ? args : "Away");
+		return true;
+	}
+	if (strcasecmp(arg0, "back") == 0) {
+		irc_printf(conn, "AWAY\r\n");
+		return true;
+	}
+	if (strcasecmp(arg0, "invite") == 0) {
+		who = args ? strsep(&args, " ") : NULL;
+		chan = irc_channel_arg(&args, channel);
+		if (who == NULL || chan == NULL)
+			goto not_enough;
+		irc_printf(conn, "INVITE %s %s\r\n", who, chan);
+		return true;
+	}
+	if (strcasecmp(arg0, "kick") == 0 || strcasecmp(arg0, "kb") == 0 ||
+	  strcasecmp(arg0, "kickban") == 0) {
+		chan = irc_channel_arg(&args, channel);
+		who = args ? strsep(&args, " ") : NULL;
+		if (chan == NULL || who == NULL)
+			goto not_enough;
+		if (strcasecmp(arg0, "kick") != 0)
+			irc_printf(conn, "MODE %s +b %s!*@*\r\n", chan, who);
+		irc_printf(conn, "KICK %s %s :%s\r\n", chan, who,
+		  args ? args : who);
+		return true;
+	}
+	if (strcasecmp(arg0, "ban") == 0 || strcasecmp(arg0, "unban") == 0) {
+		chan = irc_channel_arg(&args, channel);
+		who = args ? strsep(&args, " ") : NULL;
+		if (chan == NULL || who == NULL)
+			goto not_enough;
+		/* a bare nick becomes nick!*@* */
+		if (strchr(who, '!') || strchr(who, '@'))
+			irc_printf(conn, "MODE %s %cb %s\r\n", chan,
+			  arg0[0] == 'u' || arg0[0] == 'U' ? '-' : '+', who);
+		else
+			irc_printf(conn, "MODE %s %cb %s!*@*\r\n", chan,
+			  arg0[0] == 'u' || arg0[0] == 'U' ? '-' : '+', who);
+		return true;
+	}
+	if (strcasecmp(arg0, "cycle") == 0) {
+		chan = irc_channel_arg(&args, channel);
+		if (chan == NULL)
+			goto not_enough;
+		irc_printf(conn, "PART %s\r\nJOIN %s\r\n", chan, chan);
+		return true;
+	}
+	if (strcasecmp(arg0, "ctcp") == 0) {
+		who = args ? strsep(&args, " ") : NULL;
+		if (who == NULL || args == NULL)
+			goto not_enough;
+		for (i = 0; args[i] && args[i] != ' '; i++)
+			if (args[i] >= 'a' && args[i] <= 'z')
+				args[i] -= 32;  /* CTCP commands are upper case */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 CTCP %s to %s", args, who);
+		irc_printf(conn, "PRIVMSG %s :\1%s\1\r\n", who, args);
+		return true;
+	}
+	if (strcasecmp(arg0, "ping") == 0) {
+		who = args ? strsep(&args, " ") : query_nick;
+		if (who == NULL)
+			goto not_enough;
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 CTCP PING to %s", who);
+		irc_printf(conn, "PRIVMSG %s :\1PING %lu\1\r\n", who,
+		  (unsigned long)TickCount());
+		return true;
+	}
+	if ((strcasecmp(arg0, "version") == 0 || strcasecmp(arg0, "time") == 0) &&
+	  args && args[0] != '\0' && strchr(args, '.') == NULL) {
+		/* /version nick, /time nick: ask the user (CTCP); with a server
+		   name, or nothing, ask the server (below) */
+		who = strsep(&args, " ");
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 CTCP %s to %s", arg0[0] == 'v' || arg0[0] == 'V' ?
+		  "VERSION" : "TIME", who);
+		irc_printf(conn, "PRIVMSG %s :\1%s\1\r\n", who,
+		  arg0[0] == 'v' || arg0[0] == 'V' ? "VERSION" : "TIME");
+		return true;
+	}
+	for (i = 0; simple[i]; i++) {
+		if (strcasecmp(arg0, simple[i]) == 0) {
+			char cmd[16];
+			short j;
+			for (j = 0; simple[i][j] && j < (short)sizeof(cmd) - 1; j++)
+				cmd[j] = simple[i][j] - 32;
+			cmd[j] = '\0';
+			if (strcasecmp(arg0, "lusers") == 0)
+				conn->show_stats = true;
+			irc_printf(conn, "%s%s%s\r\n", cmd, args ? " " : "",
+			  args ? args : "");
+			return true;
+		}
+	}
+	return false;
+
+not_enough:
 	chatter_printf(conn->chatter, conn, NULL,
-	  "$B[?]$0$/ code:%d cmd:%s source:%s arg0:%s arg1:%s arg2:%s arg3:%s "
-	  "arg4:%s msg:%s",
-	  msg.code, msg.cmd, msg.source, msg.arg[0], msg.arg[1], msg.arg[2],
-	  msg.arg[3], msg.arg[4], msg.msg);
+	  "$B*!*$0 Not enough parameters given (see /help)");
 	return true;
 }
 
@@ -1556,6 +1818,10 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		irc_printf(conn, "%s\r\n", str);
 		return;
 	}
+
+	/* MacIRC: the other standard commands */
+	if (irc_more_commands(conn, channel, query_nick, arg0, str))
+		return;
 	
 	if (str && (str[0] == '#' || str[0] == '&'))
 		/* channel specified */

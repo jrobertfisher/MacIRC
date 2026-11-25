@@ -87,6 +87,7 @@ struct irc_connection {
 	char current_whois[member_size(struct irc_channel_nick, nick)];
 	bool did_autojoin;
 	bool hide_motd;
+	bool show_stats;		/* MacIRC: /lusers asked for the stats */
 	struct irc_tls *tls;		/* MacIRC: TLS session (port 6697), or NULL */
 	unsigned long tls_start;
 	struct irc_channels_head channels_list;
