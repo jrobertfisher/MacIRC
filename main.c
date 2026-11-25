@@ -19,6 +19,7 @@
 #include "chatter.h"
 #include "irc.h"
 #include "settings.h"
+#include "prefs_ui.h"
 #include "tcp.h"
 #include "util.h"
 #include "debuglog.h"
@@ -41,8 +42,8 @@ size_t xalloc_printf(const char *format, ...);
 void update_menu(void);
 void handle_exit(void);
 bool handle_menu(long menu_id);
-void show_connect_dialog(bool use_defaults);
-void do_connect(void);
+void show_connect_dialog(void);
+void do_connect(struct server_entry *s);
 void macirc_about(void);
 
 short
@@ -110,15 +111,21 @@ main(void)
 	macentropy_init();
 	dlog("main: loading settings");
 	if (settings_load()) {
-		dlog("main: settings loaded, server %s port %u", settings.server, settings.port);
-		/* auto-connect (File > Settings) unless cmd is held down */
+		dlog("main: settings loaded");
+		/* connect to the default server (Settings > Servers) unless
+		   cmd is held down */
 		GetNextEvent(everyEvent, &event);
-		if ((event.modifiers & cmdKey) || !settings.autoconnect)
-			show_connect_dialog(false);
+		if ((event.modifiers & cmdKey) || !settings.autoconnect ||
+		    settings_default_server() == NULL)
+			show_connect_dialog();
 		else
-			do_connect();
-	} else
-		show_connect_dialog(true);
+			do_connect(settings_default_server());
+	} else {
+		/* first launch: Settings, on the Servers tab */
+		if (settings_dialog(TAB_SERVERS) && settings.autoconnect &&
+		    settings_default_server())
+			do_connect(settings_default_server());
+	}
 	/* File > Settings' "Show the Users window", now that it's loaded */
 	userlist_show(settings.show_userlist);
 
@@ -239,26 +246,24 @@ main(void)
 	return 0;
 }
 
+/* File > Connect: choose a saved server */
 void
-show_connect_dialog(bool use_defaults)
+show_connect_dialog(void)
 {
-	bool valid;
-	
-	valid = connect_dialog(use_defaults);
+	struct server_entry *s;
+
+	s = connect_dialog();
 	update_menu();
-	
-	if (!valid)
-		return;
-		
-	do_connect();
+	if (s)
+		do_connect(s);
 }
 
 void
-do_connect(void)
+do_connect(struct server_entry *s)
 {
-	chatter_init(settings.server, settings.port, settings.password,
-	  settings.nick, settings.ident, settings.realname,
-	  settings.hide_motd, settings.channel, settings.tls);
+	chatter_init(s->host, s->port, s->password, settings.nick,
+	  settings.ident, settings.realname, s->hide_motd, s->channels,
+	  s->tls);
 }
 
 bool
@@ -292,11 +297,11 @@ handle_menu(long menu_id)
 	case FILE_MENU_ID:
 		switch (LoWord(menu_id)) {
 		case FILE_MENU_CONNECT_ID:
-			show_connect_dialog(false);
+			show_connect_dialog();
 			ret = true;
 			break;
 		case FILE_MENU_SETTINGS_ID:
-			if (settings_dialog(false))
+			if (settings_dialog(-1))
 				userlist_show(settings.show_userlist);
 			ret = true;
 			break;

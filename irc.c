@@ -57,6 +57,24 @@ void irc_do_mode_to_users(struct irc_connection *conn, char *channel_name,
 
 static void irc_run_autoexec(struct irc_connection *conn);
 
+/* MacIRC: Settings > CTCP's "Ignore floods": true if this is more than the
+   4th request in 10 seconds */
+static bool
+irc_ctcp_flooded(struct irc_connection *conn)
+{
+	unsigned long now = TickCount();
+	short i;
+
+	if (!settings.ctcp_flood)
+		return false;
+	if (now - conn->ctcp_times[0] < 10 * 60)
+		return true;
+	for (i = 0; i < 3; i++)
+		conn->ctcp_times[i] = conn->ctcp_times[i + 1];
+	conn->ctcp_times[3] = now;
+	return false;
+}
+
 static char *irc_reply_dest(struct irc_connection *conn, const char *nick);
 
 struct irc_connections_head irc_connections_list =
@@ -837,6 +855,9 @@ irc_process_server(struct irc_connection *conn)
 					chatter_printf(conn->chatter, conn, msg.arg[0],
 					  "* %s$/ %s",
 					  user->nick, msg.msg + 8);
+				} else if (strcmp(msg.arg[0], conn->nick) == 0 &&
+				  irc_ctcp_flooded(conn)) {
+					/* MacIRC: too many requests; not answered */
 				} else if (strncmp(msg.msg + 1, "VERSION", 7) == 0) {
 					chatter_printf(conn->chatter, conn, msg.arg[0],
 					  "$B*** %s ($0%s@%s$B)$0 requested CTCP $BVERSION$0 "
@@ -844,21 +865,39 @@ irc_process_server(struct irc_connection *conn)
 					  user->nick, user->username, user->hostname,
 					  msg.arg[0]);
 					
-					/* only respond if it was sent directly to us */
-					if (strcmp(msg.arg[0], conn->nick) == 0) {
-						irc_printf(conn,
-						  "NOTICE %s :\1VERSION %s %s on a %s\1\r\n",
-						  user->nick, PROGRAM_NAME, get_version(false),
-						  gestalt_machine_type());
+					/* only respond if it was sent directly to us
+					   (and Settings > CTCP allows it) */
+					if (strcmp(msg.arg[0], conn->nick) == 0 &&
+					    settings.ctcp_version) {
+						if (settings.version_reply[0])
+							irc_printf(conn,
+							  "NOTICE %s :\1VERSION %s\1\r\n",
+							  user->nick, settings.version_reply);
+						else
+							irc_printf(conn,
+							  "NOTICE %s :\1VERSION %s %s on a %s\1\r\n",
+							  user->nick, PROGRAM_NAME,
+							  get_version(false),
+							  gestalt_machine_type());
 					}
 				} else if (strcmp(msg.arg[0], conn->nick) == 0 &&
-				  (strncmp(msg.msg + 1, "PING", 4) == 0 ||
-				  strncmp(msg.msg + 1, "TIME", 4) == 0 ||
-				  strncmp(msg.msg + 1, "FINGER", 6) == 0)) {
-					/* MacIRC: answer PING (echo it back), TIME and
-					   FINGER (File > Settings) sent to us */
+				  ((strncmp(msg.msg + 1, "PING", 4) == 0 &&
+				  settings.ctcp_ping) ||
+				  (strncmp(msg.msg + 1, "TIME", 4) == 0 &&
+				  settings.ctcp_time) ||
+				  (strncmp(msg.msg + 1, "FINGER", 6) == 0 &&
+				  settings.ctcp_finger) ||
+				  (strncmp(msg.msg + 1, "CLIENTINFO", 10) == 0 &&
+				  settings.ctcp_clientinfo))) {
+					/* MacIRC: answer PING (echo it back), TIME,
+					   FINGER and CLIENTINFO sent to us (each can be
+					   turned off in Settings > CTCP) */
 					char reply[200];
-					if (msg.msg[1] == 'P')
+					if (msg.msg[1] == 'C')
+						strlcpy(reply, "CLIENTINFO ACTION "
+						  "CLIENTINFO FINGER PING TIME VERSION",
+						  sizeof(reply));
+					else if (msg.msg[1] == 'P')
 						strlcpy(reply, msg.msg + 1, sizeof(reply));
 					else if (msg.msg[1] == 'T') {
 						DateTimeRec dt;
@@ -1183,6 +1222,14 @@ irc_process_server(struct irc_connection *conn)
 	case 0:
 		goto unknown;
 	case 1:
+		/* MacIRC: registered; set the modes from Settings > Servers */
+		if (settings.mode_invisible || settings.mode_wallops ||
+		    settings.mode_snotice)
+			irc_printf(conn, "MODE %s +%s%s%s\r\n", conn->nick,
+			  settings.mode_invisible ? "i" : "",
+			  settings.mode_wallops ? "w" : "",
+			  settings.mode_snotice ? "s" : "");
+		goto print_msg;
 	case 2:
 		/* welcome banners */
 		goto print_msg;
@@ -1387,15 +1434,23 @@ irc_process_server(struct irc_connection *conn)
 		  msg.arg[1], msg.msg);
 		return true;
 	case 433: {
-		/* Nick in use, try appending a _ */
-		char *new_nick = xmalloc(strlen(conn->nick) + 2);
+		/* Nick in use: MacIRC tries the alternate nickname (Settings >
+		   User) once, then appends a _ */
+		char *new_nick;
 		size_t len;
 		
 		chatter_printf(conn->chatter, conn, NULL,
 		  "$B***$0$/ %s: %s",
 		  msg.arg[1], msg.msg);
 		
-		sprintf(new_nick, "%s_", conn->nick);
+		if (!conn->tried_alt_nick && settings.alt_nick[0] &&
+		    strcasecmp(conn->nick, settings.alt_nick) != 0) {
+			conn->tried_alt_nick = true;
+			new_nick = xstrdup(settings.alt_nick);
+		} else {
+			new_nick = xmalloc(strlen(conn->nick) + 2);
+			sprintf(new_nick, "%s_", conn->nick);
+		}
 		xfree(&conn->nick);
 		conn->nick = new_nick;
 		chatter_update_titlebar(conn->chatter);

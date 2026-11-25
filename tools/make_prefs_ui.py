@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Generates the Settings window's dialog items (prefs_ui.r) and their item
+numbers (prefs_ui.h) from one description, so the two can't drift apart.
+
+Run from the source folder: python3 tools/make_prefs_ui.py
+"""
+
+W, H = 500, 372          # the Settings window
+TOP = 40                 # where a tab's items start
+
+TABS = ['Servers', 'User', 'Interface', 'Sounds', 'DCC', 'CTCP']
+
+SOUND_EVENTS = ['Private message', 'Your nick mentioned', 'Someone joins',
+                'Someone leaves', 'Someone is kicked', 'Mode change',
+                'Invitation', 'CTCP ping']
+
+# (name, tab or None for every tab, kind, rect (t, l, b, r), text)
+items = [
+    ('SAVE', None, 'Button', (H - 30, W - 88, H - 10, W - 16), 'Save'),
+    ('CANCEL', None, 'Button', (H - 30, W - 176, H - 10, W - 104), 'Cancel'),
+    ('TABS', None, 'UserItem', (8, 8, 32, W - 8), ''),
+]
+
+
+def add(name, tab, kind, rect, text=''):
+    items.append((name, tab, kind, rect, text))
+
+
+def field(name, tab, y, label, lw=150, right=W - 24):
+    add(name + '_LABEL', tab, 'StaticText', (y, 24, y + 16, 24 + lw), label)
+    add(name, tab, 'EditText', (y, 30 + lw, y + 16, right))
+
+
+def heading(name, tab, y, text):
+    add(name, tab, 'StaticText', (y, 20, y + 16, W - 24), text)
+
+
+# --- Servers
+t = 'Servers'
+add('SRV_LIST', t, 'UserItem', (TOP + 8, 20, TOP + 158, 360))
+for i, (n, label) in enumerate((('SRV_ADD', 'Add...'), ('SRV_EDIT', 'Edit...'),
+                                ('SRV_DELETE', 'Delete'),
+                                ('SRV_DEFAULT', 'Make Default'))):
+    add(n, t, 'Button', (TOP + 8 + i * 28, 374, TOP + 28 + i * 28, W - 24), label)
+add('SRV_NOTE', t, 'StaticText', (TOP + 164, 20, TOP + 180, W - 24),
+    'The default server (marked with a dot) is used at launch.')
+add('AUTOCONNECT', t, 'CheckBox', (TOP + 186, 20, TOP + 204, W - 24),
+    'Connect to the default server at launch')
+heading('MODES_HEAD', t, TOP + 214, 'When connected, set my modes:')
+add('MODE_I', t, 'CheckBox', (TOP + 234, 32, TOP + 252, W - 24),
+    'Invisible (+i): not listed to people outside my channels')
+add('MODE_W', t, 'CheckBox', (TOP + 252, 32, TOP + 270, W - 24),
+    'Receive WALLOPS (+w): messages to all operators')
+add('MODE_S', t, 'CheckBox', (TOP + 270, 32, TOP + 288, W - 24),
+    'Receive server notices (+s)')
+
+# --- User
+t = 'User'
+heading('ID_HEAD', t, TOP + 6, 'Identity')
+field('NICK', t, TOP + 28, 'Nickname:')
+field('ALTNICK', t, TOP + 52, 'Alternate nickname:')
+field('IDENT', t, TOP + 76, 'Username:')
+field('REALNAME', t, TOP + 100, 'Real name:')
+field('AUTOEXEC', t, TOP + 132, 'Commands after connecting:', lw=170)
+add('AUTOEXEC_NOTE', t, 'StaticText', (TOP + 150, 200, TOP + 166, W - 24),
+    'Separate commands with ;  e.g. /join #mac; /away')
+heading('MSG_HEAD', t, TOP + 180, 'Messages')
+field('QUIT_MSG', t, TOP + 202, 'Quit message:')
+field('AWAY_MSG', t, TOP + 226, 'Away message:')
+field('FINGER', t, TOP + 250, 'Finger reply:')
+add('MSG_NOTE', t, 'StaticText', (TOP + 270, 180, TOP + 286, W - 24),
+    'A blank quit message says MacIRC and the Mac model.')
+
+# --- Interface
+t = 'Interface'
+heading('WIN_HEAD', t, TOP + 6, 'Windows')
+add('USE_TABS', t, 'CheckBox', (TOP + 26, 32, TOP + 44, 250), 'Open channels in tabs')
+add('SHOW_USERS', t, 'CheckBox', (TOP + 44, 32, TOP + 62, 250), 'Show the Users window')
+add('TIMESTAMPS', t, 'CheckBox', (TOP + 62, 32, TOP + 80, 250), 'Show timestamps')
+heading('TEXT_HEAD', t, TOP + 90, 'Text')
+add('FONT_LABEL', t, 'StaticText', (TOP + 112, 32, TOP + 128, 72), 'Font:')
+add('FONT', t, 'UserItem', (TOP + 110, 76, TOP + 130, 250))
+add('SIZE_LABEL', t, 'StaticText', (TOP + 112, 270, TOP + 128, 304), 'Size:')
+add('SIZE', t, 'UserItem', (TOP + 110, 308, TOP + 130, 370))
+heading('COL_HEAD', t, TOP + 142, 'Colors (click a color to change it)')
+for i, (n, label) in enumerate((('COL_OWN', 'My messages'),
+                                ('COL_OTHER', "Others' messages"),
+                                ('COL_PRIV', 'Private messages'),
+                                ('COL_EVENT', 'Joins, parts and events'))):
+    col, row = i % 2, i // 2
+    x, y = 32 + col * 230, TOP + 164 + row * 26
+    add(n, t, 'UserItem', (y, x, y + 18, x + 30))
+    add(n + '_LABEL', t, 'StaticText', (y + 1, x + 38, y + 17, x + 220), label)
+add('MIRC_COLORS', t, 'CheckBox', (TOP + 222, 32, TOP + 240, W - 24),
+    'Show mIRC colors and formatting')
+add('NICK_COLORS', t, 'CheckBox', (TOP + 240, 32, TOP + 258, W - 24),
+    'Give each nick its own color')
+
+# --- Sounds
+t = 'Sounds'
+add('SOUNDS', t, 'CheckBox', (TOP + 8, 20, TOP + 26, W - 24), 'Play sounds')
+add('SND_NOTE', t, 'StaticText', (TOP + 28, 38, TOP + 44, W - 24),
+    'Choosing a sound plays it. Your own sounds can go in "MacIRC Sounds".')
+for i, ev in enumerate(SOUND_EVENTS):
+    y = TOP + 52 + i * 26
+    add('SND_ON_%d' % i, t, 'CheckBox', (y + 1, 32, y + 19, 210), ev)
+    add('SND_POP_%d' % i, t, 'UserItem', (y, 216, y + 20, 420))
+
+# --- DCC
+t = 'DCC'
+add('DCC_PASSIVE', t, 'CheckBox', (TOP + 8, 20, TOP + 26, W - 24),
+    'Passive DCC (recommended)')
+add('DCC_PASSIVE_NOTE', t, 'StaticText', (TOP + 28, 38, TOP + 76, W - 24),
+    'Behind a home router, people can\'t connect to your Mac. With passive '
+    'DCC, your Mac connects to them instead. Turn off only if your router '
+    'forwards a port to this Mac.')
+add('DCC_AUTO', t, 'CheckBox', (TOP + 84, 20, TOP + 102, W - 24),
+    'Accept files without asking')
+add('DCC_FOLDER_NOTE', t, 'StaticText', (TOP + 108, 38, TOP + 140, W - 24),
+    'Files are saved in the "MacIRC Downloads" folder, next to MacIRC. '
+    'MacBinary files are unpacked.')
+
+# --- CTCP
+t = 'CTCP'
+heading('CTCP_HEAD', t, TOP + 6, 'Answer these requests from other people:')
+for i, (n, label) in enumerate((
+        ('CTCP_VERSION', 'VERSION: which IRC program and Mac I use'),
+        ('CTCP_PING', 'PING: lets people time the connection to me'),
+        ('CTCP_TIME', 'TIME: my Mac\'s date and time'),
+        ('CTCP_FINGER', 'FINGER: the finger reply on the User tab'),
+        ('CTCP_CLIENTINFO', 'CLIENTINFO: which requests I answer'))):
+    add(n, t, 'CheckBox', (TOP + 26 + i * 18, 32, TOP + 44 + i * 18, W - 24), label)
+field('VERSION_REPLY', t, TOP + 128, 'Version reply:')
+add('VERSION_NOTE', t, 'StaticText', (TOP + 146, 180, TOP + 162, W - 24),
+    'Blank: "MacIRC 1.0 on a" and the Mac model.')
+add('CTCP_FLOOD', t, 'CheckBox', (TOP + 176, 20, TOP + 194, W - 24),
+    'Ignore floods (more than 4 requests in 10 seconds)')
+
+# the panel's frame: last, so clicks find the items drawn on it first
+add('PANEL', None, 'UserItemOff', (31, 8, H - 40, W - 8))
+
+# --- the server editor (DLOG 141)
+SW, SH = 380, 246
+server_items = [
+    ('OK', 'Button', (SH - 30, SW - 88, SH - 10, SW - 16), 'OK'),
+    ('CANCEL', 'Button', (SH - 30, SW - 176, SH - 10, SW - 104), 'Cancel'),
+]
+
+
+def sfield(name, y, label, right=SW - 16):
+    server_items.append((name + '_LABEL', 'StaticText', (y, 16, y + 16, 130), label))
+    server_items.append((name, 'EditText', (y, 136, y + 16, right), ''))
+
+
+sfield('NAME', 14, 'Name:')
+sfield('HOST', 38, 'Server address:')
+sfield('PORT', 62, 'Port:', right=200)
+server_items.append(('TLS', 'CheckBox', (60, 214, 78, SW - 16), 'Secure (TLS)'))
+sfield('PASSWORD', 88, 'Server password:')
+sfield('CHANNELS', 112, 'Join channels:')
+server_items.append(('CHAN_NOTE', 'StaticText', (130, 136, 146, SW - 16),
+                     'e.g. #mac,#retro'))
+server_items.append(('HIDE_MOTD', 'CheckBox', (152, 16, 170, SW - 16),
+                     'Hide the message of the day'))
+server_items.append(('TLS_NOTE', 'StaticText', (176, 16, 208, SW - 16),
+                     'Secure connections usually use port 6697; plain ones 6667.'))
+
+# --- File > Connect (DLOG 142)
+CW, CH = 360, 120
+connect_items = [
+    ('OK', 'Button', (CH - 30, CW - 88, CH - 10, CW - 16), 'Connect'),
+    ('CANCEL', 'Button', (CH - 30, CW - 176, CH - 10, CW - 104), 'Cancel'),
+    ('LABEL', 'StaticText', (18, 16, 34, 90), 'Server:'),
+    ('SERVER', 'UserItem', (16, 92, 36, CW - 16), ''),
+    ('EDIT', 'Button', (52, 92, 72, 220), 'Edit Servers...'),
+]
+
+
+def rez_items(lst, with_tab=True):
+    out = []
+    for it in lst:
+        if with_tab:
+            name, tab, kind, r, text = it
+        else:
+            name, kind, r, text = it
+        rect = '{ %d, %d, %d, %d }' % r
+        if kind == 'UserItem':
+            body = 'UserItem { enabled }'
+        elif kind == 'UserItemOff':
+            body = 'UserItem { disabled }'
+        elif kind == 'StaticText':
+            body = 'StaticText { disabled, "%s" }' % text
+        elif kind == 'EditText':
+            body = 'EditText { enabled, "" }'
+        else:
+            body = '%s { enabled, "%s" }' % (kind, text)
+        out.append('    %s, %s' % (rect, body))
+    return ';\n'.join(out)
+
+
+def esc(s):
+    return s.replace('"', '\\"')
+
+
+for lst in (items,):
+    pass
+items = [(n, t, k, r, esc(x)) for n, t, k, r, x in items]
+server_items = [(n, k, r, esc(x)) for n, k, r, x in server_items]
+connect_items = [(n, k, r, esc(x)) for n, k, r, x in connect_items]
+
+r = ['/* generated by tools/make_prefs_ui.py; do not edit */',
+     'resource \'DLOG\' (140, "PREFS_DLOG") {',
+     '    { 40, 40, %d, %d }, movableDBoxProc, invisible, noGoAway, 0, 140,' % (40 + H, 40 + W),
+     '    "Settings", alertPositionMainScreen', '};',
+     'resource \'DITL\' (140, "PREFS_DITL") { {', rez_items(items), '} };', '',
+     'resource \'DLOG\' (141, "SERVER_DLOG") {',
+     '    { 60, 60, %d, %d }, movableDBoxProc, invisible, noGoAway, 0, 141,' % (60 + SH, 60 + SW),
+     '    "Server", alertPositionMainScreen', '};',
+     'resource \'DITL\' (141, "SERVER_DITL") { {', rez_items(server_items, False), '} };', '',
+     'resource \'DLOG\' (142, "CONNECT2_DLOG") {',
+     '    { 80, 80, %d, %d }, movableDBoxProc, invisible, noGoAway, 0, 142,' % (80 + CH, 80 + CW),
+     '    "Connect", alertPositionMainScreen', '};',
+     'resource \'DITL\' (142, "CONNECT2_DITL") { {', rez_items(connect_items, False), '} };', '']
+open('prefs_ui.r', 'w', encoding='mac_roman').write('\n'.join(r))
+
+h = ['/* generated by tools/make_prefs_ui.py; do not edit */',
+     '#ifndef MACIRC_PREFS_UI_H', '#define MACIRC_PREFS_UI_H', '',
+     '#define PREFS_DLOG_ID\t140', '#define SERVER_DLOG_ID\t141',
+     '#define CONNECT2_DLOG_ID\t142', '',
+     '#define PREFS_NTABS\t%d' % len(TABS),
+     '#define PREFS_NSOUNDS\t%d' % len(SOUND_EVENTS), '']
+h.append('enum { ' + ', '.join('TAB_%s' % x.upper() for x in TABS) + ' };')
+h.append('static const char *prefs_tab_names[PREFS_NTABS] = { ' +
+         ', '.join('"%s"' % x for x in TABS) + ' };')
+h.append('static const char *prefs_sound_events[PREFS_NSOUNDS] = { ' +
+         ', '.join('"%s"' % x for x in SOUND_EVENTS) + ' };')
+h.append('')
+for i, (n, t, k, rr, x) in enumerate(items, 1):
+    h.append('#define PI_%s\t%d' % (n, i))
+h.append('#define PI_COUNT\t%d' % len(items))
+h.append('/* each item\'s tab, or -1 for every tab */')
+h.append('static const signed char prefs_item_tab[PI_COUNT + 1] = { -1, ' +
+         ', '.join(str(TABS.index(t)) if t else '-1' for n, t, k, rr, x in items) + ' };')
+h.append('')
+for i, (n, k, rr, x) in enumerate(server_items, 1):
+    h.append('#define SI_%s\t%d' % (n, i))
+h.append('')
+for i, (n, k, rr, x) in enumerate(connect_items, 1):
+    h.append('#define CI_%s\t%d' % (n, i))
+h += ['', '#endif', '']
+open('prefs_ui.h', 'w').write('\n'.join(h))
+print('items', len(items), 'server', len(server_items), 'connect', len(connect_items))

@@ -87,6 +87,8 @@ struct irc_connection {
 	char current_whois[member_size(struct irc_channel_nick, nick)];
 	char reply_to[64];		/* MacIRC: the window a /whois or /ping came from */
 	bool did_autojoin;
+	bool tried_alt_nick;		/* MacIRC: Settings > User's alternate */
+	unsigned long ctcp_times[4];	/* MacIRC: the last CTCP requests (floods) */
 	bool hide_motd;
 	bool show_stats;		/* MacIRC: /lusers asked for the stats */
 	bool use_tls;			/* MacIRC: a secure connection */
