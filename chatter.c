@@ -343,7 +343,10 @@ chatter_layout_tab(struct chatter *chatter, struct chatter_tab *tab,
 		dlog("layout_tab: TEStylNew");
 		tab->messages_te = TEStylNew(&inset_bounds, &bounds);
 		dlog("layout_tab: TEStylNew done");
-		(*(tab->messages_te))->caretHook = NullCaretHook;
+		/* MacIRC: no custom caret hook for now. Wallops installed one to
+		   hide the caret in the message area, but its calling convention
+		   isn't certain and a mismatch corrupts TextEdit's stack. At worst
+		   a caret shows at the end of the messages. */
 		dlog("layout_tab: TEActivate messages");
 		TEActivate(tab->messages_te);
 		dlog("layout_tab: autoscroll");
@@ -1186,11 +1189,12 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 	GrafPtr old_port;
 	va_list argptr;
 	size_t len, n, buf_out_len, in_this_style;
-	time_t now;
+	unsigned long now;
+	DateTimeRec dt;
 	short line_height = 0;
 	bool stop_formatting = false, had_activity;
 
-	GetDateTime((unsigned long *)&now);    /* THINK C's Time global */
+	GetDateTime(&now);
 
 	len = 0;
 	
@@ -1209,14 +1213,21 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 		len++;
 	}
 	
-	len += strftime(buf + len, sizeof(buf) - len, "$B[%H:%M]$0 ",
-	  localtime(&now));
+	/* MacIRC: the Toolbox's own date conversion; the C library's
+	   localtime/strftime expect Unix time and time zone settings that
+	   classic Mac OS doesn't have */
+	SecondsToDate(now, &dt);
+	len += snprintf(buf + len, sizeof(buf) - len, "$B[%02d:%02d]$0 ",
+	  dt.hour, dt.minute);
+	dlog("printf: formatting");
 	  
 	va_start(argptr, format);
 	len += vsnprintf(buf + len, sizeof(buf) - len, format, argptr);
 	va_end(argptr);
 
+	dlog("printf: converting");
 	len = utf8_to_macroman_string(buf, len, conv_buf);
+	dlog("printf: converted %d", (int)len);
 
 	if (scrp_rec_h == NULL) {
 		scrp_rec_h = xNewHandle(4 + (20 * CHATTER_SCRAP_ELEMENTS));
@@ -1338,8 +1349,10 @@ no_overflow:
 		ClipRect(&zerorect);
 	}
 
+	dlog("printf: insert %d styles %d", (int)buf_out_len, (int)scrp_rec->scrpNStyles);
 	TESetSelect(SHRT_MAX, SHRT_MAX, tab->messages_te);
 	TEStylInsert(buf_out, buf_out_len, scrp_rec_h, tab->messages_te);
+	dlog("printf: inserted");
 	HUnlock(scrp_rec_h);
 	HUnlock(tab->messages_te);
 	
