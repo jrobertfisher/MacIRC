@@ -24,6 +24,7 @@
 #include "debuglog.h"
 #include "macentropy.h"
 #include "inputline.h"
+#include "userlist.h"
 
 NMRec notification = { 0 };
 struct settings settings;
@@ -96,6 +97,7 @@ main(void)
 	update_menu();
 	dlog("main: menus ready");
 	inputline_init();
+	userlist_init();
 #ifdef MALLOC_DEBUG
 	debug_menu = NewMenu(DEBUG_MENU_DUMP_ID, "\pDebug");
 	AppendMenu(debug_menu, "\pDump Allocations");

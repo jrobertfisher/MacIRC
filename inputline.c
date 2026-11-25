@@ -98,24 +98,47 @@ inputline_init(void)
 
 /* the channel or private chat (or console) the Input Line sends to: the
    frontmost chat window's current tab */
-static struct chatter *
-il_target(void)
+/* the channel or private chat (or console) the Input Line sends to: the
+   frontmost chat window's current tab */
+struct chatter *
+inputline_target(void)
 {
+	struct chatter *w;
 	short n;
 
 	for (n = 0; n < nfocusables; n++) {
-		if (focusables[n] != il.focusable && focusables[n]->visible &&
-		    focusables[n]->key_down == inputline_key &&
-		    focusables[n]->cookie != &il)
-			return (struct chatter *)focusables[n]->cookie;
+		if (!focusables[n]->visible)
+			continue;
+		SLIST_FOREACH(w, &chatters_list, list) {
+			if (w->focusable == focusables[n])
+				return w;
+		}
 	}
 	return NULL;
+}
+
+/* puts text in the Input Line, ready to finish and send */
+void
+inputline_set_text(const char *text)
+{
+	GrafPtr old;
+
+	if (il.win == NULL)
+		return;
+	GetPort(&old);
+	SetPort(il.win);
+	TESetText((Ptr)text, strlen(text), il.te);
+	TESetSelect(32767, 32767, il.te);
+	EraseRect(&(*il.te)->viewRect);
+	TEUpdate(&(*il.te)->viewRect, il.te);
+	SetPort(old);
+	SelectWindow(il.win);
 }
 
 static void
 il_make_label(char *out, size_t len)
 {
-	struct chatter *c = il_target();
+	struct chatter *c = inputline_target();
 	struct chatter_tab *t = c ? c->current_tab : NULL;
 
 	if (t == NULL || t->conn == NULL)
@@ -202,7 +225,7 @@ il_copy_te(TEHandle from, TEHandle to)
 void
 inputline_key(struct focusable *from, EventRecord *event)
 {
-	struct chatter *target = il_target();
+	struct chatter *target = inputline_target();
 	char k = event->message & charCodeMask;
 	GrafPtr old;
 
@@ -297,7 +320,7 @@ il_idle(struct focusable *f, EventRecord *e)
 static bool
 il_menu(struct focusable *f, short menu, short item)
 {
-	struct chatter *target = il_target();
+	struct chatter *target = inputline_target();
 
 	(void)f;
 	if (menu == EDIT_MENU_ID) {
@@ -328,7 +351,7 @@ il_menu(struct focusable *f, short menu, short item)
 static void
 il_update_menu(struct focusable *f)
 {
-	struct chatter *target = il_target();
+	struct chatter *target = inputline_target();
 
 	(void)f;
 	if (target && target->focusable->update_menu)

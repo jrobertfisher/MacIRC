@@ -23,6 +23,7 @@
 #include "settings.h"
 #include "debuglog.h"
 #include "pin.h"
+#include "userlist.h"
 
 short irc_recv(struct irc_connection *conn);
 size_t irc_send(struct irc_connection *conn, char *line, size_t size);
@@ -53,6 +54,8 @@ void irc_do_mode_to_users(struct irc_connection *conn, char *channel_name,
   char *mode, char *nicks);
 
 #define IRC_CAN_SEND(conn) ((conn)->send_pb.ioResult <= 0)
+
+static char *irc_reply_dest(struct irc_connection *conn, const char *nick);
 
 struct irc_connections_head irc_connections_list =
   SLIST_HEAD_INITIALIZER(irc_connections_list);
@@ -1054,13 +1057,15 @@ irc_process_server(struct irc_connection *conn)
 				if ((end = strchr(reply, '\1')))
 					*end = '\0';
 				if (strncmp(reply, "PING ", 5) == 0)
-					chatter_printf(conn->chatter, conn, NULL,
+					chatter_printf(conn->chatter, conn,
+					  irc_reply_dest(conn, user->nick),
 					  "$B***$0 Ping reply from %s: %ld.%02ld seconds",
 					  user->nick, (long)((TickCount() - strtoul(reply + 5,
 					  NULL, 10)) / 60), (long)(((TickCount() -
 					  strtoul(reply + 5, NULL, 10)) % 60) * 100 / 60));
 				else
-					chatter_printf(conn->chatter, conn, NULL,
+					chatter_printf(conn->chatter, conn,
+					  irc_reply_dest(conn, user->nick),
 					  "$B***$0 CTCP reply from %s:$/ %s", user->nick,
 					  reply);
 			} else {
@@ -1176,23 +1181,23 @@ irc_process_server(struct irc_connection *conn)
 		return true;
 	case 307:
 		/* WHOIS regnick */
-		chatter_printf(conn->chatter, conn, conn->current_whois,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, conn->current_whois),
 		  "$B*** |$0 Authenticated:$/ %s",
 		  msg.msg);
 		return true;
 	case 311:
 		/* WHOIS nick: "nick :ident hostname * :name" */
 		strlcpy(conn->current_whois, msg.arg[1], sizeof(conn->current_whois));
-		chatter_printf(conn->chatter, conn, conn->current_whois,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, conn->current_whois),
 		  "$B*** %s ($0%s@%s$B)$0",
 		  msg.arg[1], msg.arg[2], msg.arg[3]);
-		chatter_printf(conn->chatter, conn, conn->current_whois,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, conn->current_whois),
 		  "$B*** |$0 Name:$/ %s",
 		  msg.msg);
 		return true;
 	case 312:
 		/* WHOIS server */
-		chatter_printf(conn->chatter, conn, conn->current_whois,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, conn->current_whois),
 		  "$B*** |$0 Server:$/ %s (%s)",
 		  msg.arg[2], msg.msg);
 		return true;
@@ -1204,19 +1209,19 @@ irc_process_server(struct irc_connection *conn)
 		return true;
 	case 317:
 		/* WHOIS idle */
-		chatter_printf(conn->chatter, conn, conn->current_whois,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, conn->current_whois),
 		  "$B*** |$0 Idle:$/ %s %s",
 		  msg.arg[2], msg.msg);
 		return true;
 	case 318:
 		/* WHOIS end */
-		chatter_printf(conn->chatter, conn, conn->current_whois,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, conn->current_whois),
 		  "$B*** `-------$0");
 		memset(conn->current_whois, 0, sizeof(conn->current_whois));
 		return true;
 	case 319:
 		/* WHOIS channels */
-		chatter_printf(conn->chatter, conn, conn->current_whois,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, conn->current_whois),
 		  "$B*** |$0 Channels:$/ %s",
 		  msg.msg);
 		return true;
@@ -1247,6 +1252,7 @@ irc_process_server(struct irc_connection *conn)
 			strlcpy(channel->mode, msg.msg, sizeof(channel->mode));
 			if (channel->chatter)
 				channel->chatter->need_tab_bar_redraw = true;
+			userlist_changed();     /* MacIRC: its mode switches */
 		}
 		chatter_printf(conn->chatter, conn, msg.arg[1],
 		  "$B***$0 Mode for $B%s$0:$/ %s",
@@ -1262,7 +1268,7 @@ irc_process_server(struct irc_connection *conn)
 		return true;
 	case 330:
 		/* WHOIS account */
-		chatter_printf(conn->chatter, conn, conn->current_whois,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, conn->current_whois),
 		  "$B*** |$0 Account:$/ %s %s",
 		  msg.msg, msg.arg[2]);
 		return true;
@@ -1302,7 +1308,7 @@ irc_process_server(struct irc_connection *conn)
 	case 338:
 	case 378:
 		/* WHOIS host */
-		chatter_printf(conn->chatter, conn, conn->current_whois,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, conn->current_whois),
 		  "$B*** |$0 Host:$/ %s %s",
 		  msg.msg, msg.arg[2]);
 		return true;
@@ -1400,7 +1406,7 @@ irc_process_server(struct irc_connection *conn)
 		return true;
 	case 671:
 		/* WHOIS server */
-		chatter_printf(conn->chatter, conn, conn->current_whois,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, conn->current_whois),
 		  "$B*** |$0 Connection:$/ %s",
 		  msg.msg);
 		return true;
@@ -1442,7 +1448,7 @@ irc_process_server(struct irc_connection *conn)
 	/* MacIRC: replies Wallops didn't format */
 	case 301:
 		/* away */
-		chatter_printf(conn->chatter, conn, NULL,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, msg.arg[1]),
 		  "$B***$0 %s is away:$/ %s", msg.arg[1], msg.msg);
 		return true;
 	case 302:
@@ -1465,7 +1471,7 @@ irc_process_server(struct irc_connection *conn)
 		return true;
 	case 314:
 		/* whowas */
-		chatter_printf(conn->chatter, conn, NULL,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, msg.arg[1]),
 		  "$B*** %s was ($0%s@%s$B)$0$/ %s",
 		  msg.arg[1], msg.arg[2], msg.arg[3], msg.msg);
 		return true;
@@ -1506,7 +1512,10 @@ generic:
 		for (a = 1; a < IRC_MSG_MAX_ARGS && msg.arg[a][0]; a++)
 			len += snprintf(text + len, sizeof(text) - len, "%s ",
 			  msg.arg[a]);
-		chatter_printf(conn->chatter, conn, NULL, "%s%s$/ %s",
+		/* "no such nick" after a /whois or a ping: where it was asked */
+		chatter_printf(conn->chatter, conn,
+		  (msg.code == 401 || msg.code == 406) ?
+		  irc_reply_dest(conn, msg.arg[1]) : NULL, "%s%s$/ %s",
 		  (msg.code >= 400 && msg.code < 600) ? "$B*!*$0 " : "$B***$0 ",
 		  text, msg.msg);
 	}
@@ -1534,6 +1543,34 @@ unknown:
 		  msg.cmd, text, msg.msg);
 	}
 	return true;
+}
+
+/* MacIRC: where replies about nick go: a private chat with them if one is
+   open, else the window the request came from (reply_to), else the
+   console (NULL) */
+static char *
+irc_reply_dest(struct irc_connection *conn, const char *nick)
+{
+	if (nick && nick[0] &&
+	    chatter_find_tab(conn->chatter, conn, (char *)nick))
+		return (char *)nick;
+	if (conn->reply_to[0] &&
+	    chatter_find_tab(conn->chatter, conn, conn->reply_to))
+		return conn->reply_to;
+	return NULL;
+}
+
+/* MacIRC: remember the window a request was typed or clicked in */
+static void
+irc_note_reply_to(struct irc_connection *conn, struct irc_channel *channel,
+  char *query_nick)
+{
+	if (channel)
+		strlcpy(conn->reply_to, channel->name, sizeof(conn->reply_to));
+	else if (query_nick)
+		strlcpy(conn->reply_to, query_nick, sizeof(conn->reply_to));
+	else
+		conn->reply_to[0] = '\0';
 }
 
 /* MacIRC: an optional leading #channel in args, else the current tab's */
@@ -1635,6 +1672,10 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 		irc_printf(conn, "PART %s\r\nJOIN %s\r\n", chan, chan);
 		return true;
 	}
+	if (strcasecmp(arg0, "ctcp") == 0 || strcasecmp(arg0, "ping") == 0 ||
+	    strcasecmp(arg0, "version") == 0 || strcasecmp(arg0, "time") == 0 ||
+	    strcasecmp(arg0, "whowas") == 0)
+		irc_note_reply_to(conn, channel, query_nick);
 	if (strcasecmp(arg0, "ctcp") == 0) {
 		who = args ? strsep(&args, " ") : NULL;
 		if (who == NULL || args == NULL)
@@ -1642,7 +1683,7 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 		for (i = 0; args[i] && args[i] != ' '; i++)
 			if (args[i] >= 'a' && args[i] <= 'z')
 				args[i] -= 32;  /* CTCP commands are upper case */
-		chatter_printf(conn->chatter, conn, NULL,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, who),
 		  "$B***$0 CTCP %s to %s", args, who);
 		irc_printf(conn, "PRIVMSG %s :\1%s\1\r\n", who, args);
 		return true;
@@ -1651,7 +1692,7 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 		who = args ? strsep(&args, " ") : query_nick;
 		if (who == NULL)
 			goto not_enough;
-		chatter_printf(conn->chatter, conn, NULL,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, who),
 		  "$B***$0 CTCP PING to %s", who);
 		irc_printf(conn, "PRIVMSG %s :\1PING %lu\1\r\n", who,
 		  (unsigned long)TickCount());
@@ -1662,7 +1703,7 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 		/* /version nick, /time nick: ask the user (CTCP); with a server
 		   name, or nothing, ask the server (below) */
 		who = strsep(&args, " ");
-		chatter_printf(conn->chatter, conn, NULL,
+		chatter_printf(conn->chatter, conn, irc_reply_dest(conn, who),
 		  "$B***$0 CTCP %s to %s", arg0[0] == 'v' || arg0[0] == 'V' ?
 		  "VERSION" : "TIME", who);
 		irc_printf(conn, "PRIVMSG %s :\1%s\1\r\n", who,
@@ -1982,6 +2023,7 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 	if (strcasecmp(arg0, "whois") == 0) {
 		if (str == NULL)
 			goto not_enough_params;
+		irc_note_reply_to(conn, channel, query_nick);
 		irc_printf(conn, "WHOIS %s\r\n", str);
 		return;
 	}

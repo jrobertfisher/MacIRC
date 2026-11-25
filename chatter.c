@@ -21,6 +21,7 @@
 #include "irc.h"
 #include "settings.h"
 #include "inputline.h"
+#include "userlist.h"
 #include "util.h"
 #include "debuglog.h"
 #include "utf8.h"
@@ -350,33 +351,12 @@ chatter_layout_tab(struct chatter *chatter, struct chatter_tab *tab,
 
 	bounds.bottom = (*(chatter->input_te))->viewRect.top - 15;
 
-	if (tab->channel) {
-		/* nick list */
-		bounds.top = 0;
-		bounds.right = win_bounds->right - SCROLLBAR_WIDTH + 1;
-		bounds.left = bounds.right - NICK_LIST_WIDTH;
-		if (init) {
-			tab->nick_list = LNew(&bounds, &data_bounds, cell_size, 0,
-			  chatter->win, true, true, false, true);
-			if (!tab->nick_list)
-				panic("Can't create nick list");
-			LAddColumn(1, 0, tab->nick_list);
-			HLock(tab->nick_list);
-			(*(tab->nick_list))->selFlags = lOnlyOne | lNoNilHilite;
-		} else {
-			HLock(tab->nick_list);
-			(*(tab->nick_list))->rView = bounds;
-			LSize(bounds.right - bounds.left, bounds.bottom - bounds.top,
-			  tab->nick_list);
-		}
-	}
-	
+	/* MacIRC: no nick list in the window; the Users window shows the
+	   front channel's users (tab->nick_list stays NULL) */
+
 	/* messages scrollbar */
 	bounds.top = -1;
-	if (tab->channel)
-		bounds.right = (*(tab->nick_list))->rView.left;
-	else
-		bounds.right = win_bounds->right + 1;
+	bounds.right = win_bounds->right + 1;
 	bounds.left = bounds.right - SCROLLBAR_WIDTH;
 	bounds.bottom += 1;
 	if (init) {
@@ -420,8 +400,6 @@ chatter_layout_tab(struct chatter *chatter, struct chatter_tab *tab,
 	
 	HUnlock(tab->messages_te);
 	HUnlock(tab->messages_scroller);
-	if (tab->channel)
-		HUnlock(tab->nick_list);
 }
 
 void
@@ -451,7 +429,6 @@ chatter_focus_tab(struct chatter *chatter, struct chatter_tab *tab)
 		 * so clip to just above it
 		 */
 		HLock(chatter->current_tab->messages_scroller);
-		HLock(chatter->current_tab->nick_list);
 		GetClip(clip = NewRgn());
 		r.left = 0;
 		r.top = 0;
@@ -462,7 +439,6 @@ chatter_focus_tab(struct chatter *chatter, struct chatter_tab *tab)
 		else
 			r.right = (*(chatter->current_tab->messages_scroller))->contrlRect.right;
 		ClipRect(&r);
-		HUnlock(chatter->current_tab->nick_list);
 		HUnlock(chatter->current_tab->messages_scroller);
 		
 		EraseRect(&r);
@@ -1704,8 +1680,11 @@ chatter_sync_nick_list(struct chatter *chatter, struct irc_channel *channel)
 	if (!tab)
 		return;
 	
-	LDoDraw(false, tab->nick_list);
-	LDelRow(0, 0, tab->nick_list);
+	userlist_changed();
+	if (tab->nick_list) {
+		LDoDraw(false, tab->nick_list);
+		LDelRow(0, 0, tab->nick_list);
+	}
 	
 	if (channel) {
 		cellv = 0;
@@ -1717,7 +1696,9 @@ chatter_sync_nick_list(struct chatter *chatter, struct irc_channel *channel)
 			else if (nick->flags & IRC_NICK_FLAG_VOICE)
 				voices++;
 			
-			chatter_insert_to_nick_list(chatter, channel, nick, cellv);
+			if (tab->nick_list)
+				chatter_insert_to_nick_list(chatter, channel, nick,
+				  cellv);
 				
 			cellv++;
 			
@@ -1737,12 +1718,13 @@ chatter_sync_nick_list(struct chatter *chatter, struct irc_channel *channel)
 		tab->ignore_activity = false;
 	}
 	
-	LDoDraw(true, tab->nick_list);
-	
-	if (tab == chatter->current_tab) {
-		HLock(tab->nick_list);
-		InvalRect(&(*(tab->nick_list))->rView);
-		HUnlock(tab->nick_list);
+	if (tab->nick_list) {
+		LDoDraw(true, tab->nick_list);
+		if (tab == chatter->current_tab) {
+			HLock(tab->nick_list);
+			InvalRect(&(*(tab->nick_list))->rView);
+			HUnlock(tab->nick_list);
+		}
 	}
 }
 
@@ -1767,6 +1749,9 @@ chatter_insert_to_nick_list(struct chatter *chatter,
 		j++;
 	}
 	
+	userlist_changed();
+	if (!tab->nick_list)
+		return;
 	cell.v = pos;
 	j += strlcpy(tnick.nick + j, nick->nick, sizeof(tnick.nick) - j);
 	LAddRow(1, cell.v, tab->nick_list);
@@ -1783,6 +1768,9 @@ chatter_remove_from_nick_list(struct chatter *chatter,
 	if (!tab)
 		return;
 	
+	userlist_changed();
+	if (!tab->nick_list)
+		return;
 	if (pos == -1) {
 		/* TODO: find nick in list */
 	}

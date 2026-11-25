@@ -18,4 +18,10 @@ void inputline_key(struct focusable *from, EventRecord *event);
 /* the label ("nick talking to #chan on server") needs redrawing */
 void inputline_retarget(void);
 
+/* the chat window typing goes to (the frontmost), or NULL */
+struct chatter * inputline_target(void);
+
+/* puts text in the Input Line, ready to finish and send */
+void inputline_set_text(const char *text);
+
 #endif

@@ -85,6 +85,7 @@ struct irc_connection {
 	char *realname;
 	char *channel_autojoin;
 	char current_whois[member_size(struct irc_channel_nick, nick)];
+	char reply_to[64];		/* MacIRC: the window a /whois or /ping came from */
 	bool did_autojoin;
 	bool hide_motd;
 	bool show_stats;		/* MacIRC: /lusers asked for the stats */
