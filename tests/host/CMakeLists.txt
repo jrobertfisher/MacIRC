@@ -1,0 +1,12 @@
+# Native tests of tls.c and pin.c: cmake -S tests/host -B build-host && cmake --build build-host
+cmake_minimum_required(VERSION 3.15)
+project(MacIRCHostTests C)
+set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+add_compile_definitions(MACIRC_HOST_TEST "MBEDTLS_USER_CONFIG_FILE=\"${ROOT}/macirc_mbedtls_config.h\"")
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+add_subdirectory(${ROOT}/mbedtls mbedtls)
+add_executable(tls_test tls_test.c ${ROOT}/tls.c ${ROOT}/pin.c)
+target_include_directories(tls_test PRIVATE ${ROOT})
+target_link_libraries(tls_test mbedtls mbedx509 mbedcrypto)

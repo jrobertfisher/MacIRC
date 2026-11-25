@@ -7,12 +7,14 @@
 #define MACIRC_STDINT_H
 
 #include_next <stdint.h>
+#ifndef MACIRC_HOST_TEST        /* the native tests use the plain C library */
 #include <sys/types.h>
 #include <limits.h>
 #include <MacTypes.h>
 
 #ifndef __cplusplus
 typedef Boolean bool;
+#endif
 #endif
 
 #endif
