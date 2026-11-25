@@ -42,13 +42,30 @@ settings_defaults(struct settings *t)
 	memset(t, 0, sizeof(*t));
 	t->version = SETTINGS_VERSION;
 
-	t->nservers = 1;
+	/* well-known networks' main round-robin addresses */
+	static const struct { const char *name, *host; unsigned short port;
+	    unsigned char tls; } known[] = {
+		{ "Libera.Chat",	"irc.libera.chat",	6697, 1 },
+		{ "OFTC",		"irc.oftc.net",		6697, 1 },
+		{ "Undernet",		"irc.undernet.org",	6667, 0 },
+		{ "Undernet (Europe)",	"eu.undernet.org",	6667, 0 },
+		{ "Rizon",		"irc.rizon.net",	6697, 1 },
+		{ "EFnet",		"irc.efnet.org",	6667, 0 },
+		{ "DALnet",		"irc.dal.net",		6667, 0 },
+		{ "hackint",		"irc.hackint.org",	6697, 1 },
+		{ "hackint (Europe)",	"irc.eu.hackint.org",	6697, 1 },
+	};
+
+	t->nservers = sizeof(known) / sizeof(known[0]);
 	t->default_server = 0;
-	strlcpy(t->servers[0].name, "Libera.Chat", sizeof(t->servers[0].name));
-	strlcpy(t->servers[0].host, "irc.libera.chat",
-	  sizeof(t->servers[0].host));
-	t->servers[0].port = 6697;
-	t->servers[0].tls = 1;
+	for (n = 0; n < t->nservers; n++) {
+		strlcpy(t->servers[n].name, known[n].name,
+		  sizeof(t->servers[n].name));
+		strlcpy(t->servers[n].host, known[n].host,
+		  sizeof(t->servers[n].host));
+		t->servers[n].port = known[n].port;
+		t->servers[n].tls = known[n].tls;
+	}
 	t->autoconnect = 1;
 	t->mode_invisible = 1;
 

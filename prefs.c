@@ -16,6 +16,7 @@
 #include "settings.h"
 #include "prefs_ui.h"
 #include "util.h"
+#include "sounds.h"
 
 #define TAB_TOP		10
 #define TAB_BOTTOM	32
@@ -711,27 +712,10 @@ choose_size(void)
 	DisposeMenu(m);
 }
 
-/* plays a 'snd ' by name; blank: the system alert */
 void
 prefs_play_sound(const char *name)
 {
-	Str255 p;
-	Handle h;
-
-	if (name == NULL || name[0] == '\0') {
-		SysBeep(10);
-		return;
-	}
-	pstr(p, name);
-	h = GetNamedResource('snd ', p);
-	if (h == NULL) {
-		SysBeep(10);
-		return;
-	}
-	HLock(h);
-	SndPlay(NULL, (SndListHandle)h, false);
-	HUnlock(h);
-	ReleaseResource(h);
+	sounds_play(name);
 }
 
 static void
@@ -742,7 +726,7 @@ choose_sound(short i)
 	short n, chosen, current = 1;
 
 	AppendMenu(m, "\pSystem alert");
-	AppendResMenu(m, 'snd ');
+	sounds_append_menu(m);	/* the system's and the Sounds folder's */
 	pstr(cur, ps.t.sound_name[i]);
 	for (n = 2; n <= CountMenuItems(m); n++) {
 		GetMenuItemText(m, n, name);

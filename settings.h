@@ -22,7 +22,7 @@
 #define SETTINGS_FILENAME		"\pMacIRC Preferences"
 #define SETTINGS_FILE_CREATOR	'MIRC'
 
-#define MAX_SERVERS		12
+#define MAX_SERVERS		20
 #define MAX_SOUNDS		8	/* PREFS_NSOUNDS, prefs_ui.h */
 
 /* sound events (the Sounds tab's rows, in order) */

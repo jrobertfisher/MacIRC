@@ -24,6 +24,7 @@
 #include "debuglog.h"
 #include "pin.h"
 #include "userlist.h"
+#include "sounds.h"
 
 short irc_recv(struct irc_connection *conn);
 size_t irc_send(struct irc_connection *conn, char *line, size_t size);
@@ -893,6 +894,8 @@ irc_process_server(struct irc_connection *conn)
 					   FINGER and CLIENTINFO sent to us (each can be
 					   turned off in Settings > CTCP) */
 					char reply[200];
+					if (msg.msg[1] == 'P')
+						sounds_event(SND_PING);
 					if (msg.msg[1] == 'C')
 						strlcpy(reply, "CLIENTINFO ACTION "
 						  "CLIENTINFO FINGER PING TIME VERSION",
@@ -938,6 +941,7 @@ irc_process_server(struct irc_connection *conn)
 					  user->nick, user->username, user->hostname, msg.msg);
 				notify(conn->chatter->focusable, msg.msg,
 				  "Private message from %s", user->nick);
+				sounds_event(SND_PRIVMSG);
 			} else {
 				/* message to channel we're in */
 				char *us;
@@ -963,6 +967,7 @@ irc_process_server(struct irc_connection *conn)
 					  user->nick, msg.msg);
 					notify(conn->chatter->focusable, msg.msg,
 					  "Mention in %s by %s", msg.arg[0], user->nick);
+					sounds_event(SND_MENTION);
 				} else
 					chatter_printf(conn->chatter, conn, msg.arg[0],
 					  "$/<%s> %s",
@@ -990,6 +995,7 @@ irc_process_server(struct irc_connection *conn)
 				channel = irc_find_channel(conn, msg.arg[0]);
 				if (channel)
 					irc_add_nick_to_channel(channel, user->nick, 0, 0);
+				sounds_event(SND_JOIN);
 			}
 			if (!(settings.ignores & IGNORE_JOINS))
 				chatter_printf(channel->chatter, conn, msg.arg[0],
@@ -999,6 +1005,7 @@ irc_process_server(struct irc_connection *conn)
 		}
 		if (strcmp(msg.cmd, "KICK") == 0) {
 			user = irc_parse_user(msg.source);
+			sounds_event(SND_KICK);
 			if ((channel = irc_find_channel(conn, msg.arg[0]))) {
 				if (strcmp(msg.arg[1], conn->nick) == 0) {
 					irc_dealloc_channel(channel);
@@ -1033,6 +1040,8 @@ irc_process_server(struct irc_connection *conn)
 			return true;
 		}
 		if (strcmp(msg.cmd, "MODE") == 0) {
+			if (msg.arg[0][0] == '#' || msg.arg[0][0] == '&')
+				sounds_event(SND_MODE);
 			if (strcmp(msg.arg[0], conn->nick) == 0)
 				chatter_printf(conn->chatter, conn, NULL,
 				  "$B***$0 Mode change ($B%s$0) for user $B%s$0",
@@ -1155,6 +1164,7 @@ irc_process_server(struct irc_connection *conn)
 					/* we don't need to print anything */
 				} else {
 					irc_remove_nick_from_channel(channel, user->nick);
+					sounds_event(SND_PART);
 					if (!(settings.ignores & IGNORE_QUITS))
 						chatter_printf(conn->chatter, conn, channel->name,
 						  "$B*** %s ($0%s@%s$B)$0 has left $B%s$0",
@@ -1166,6 +1176,8 @@ irc_process_server(struct irc_connection *conn)
 		}
 		if (strcmp(msg.cmd, "QUIT") == 0) {
 			user = irc_parse_user(msg.source);
+			if (strcmp(user->nick, conn->nick) != 0)
+				sounds_event(SND_PART);
 			
 			SLIST_FOREACH(channel, &conn->channels_list, list) {
 				if (!irc_nick_is_in_channel(channel, user->nick))
@@ -1202,6 +1214,7 @@ irc_process_server(struct irc_connection *conn)
 		if (strcmp(msg.cmd, "INVITE") == 0) {
 			/* MacIRC */
 			user = irc_parse_user(msg.source);
+			sounds_event(SND_INVITE);
 			chatter_printf(conn->chatter, conn, NULL,
 			  "$B***$0 %s invites you to $B%s$0 (type /join %s)",
 			  user->nick, msg.msg[0] ? msg.msg : msg.arg[1],

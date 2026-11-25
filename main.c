@@ -25,6 +25,7 @@
 #include "debuglog.h"
 #include "macentropy.h"
 #include "inputline.h"
+#include "sounds.h"
 #include "userlist.h"
 
 NMRec notification = { 0 };
@@ -109,6 +110,7 @@ main(void)
 	/* MacIRC: randomness for TLS (sound input, clock jitter, a seed file;
 	   asks for mouse movement the first time) */
 	macentropy_init();
+	sounds_init();		/* the Sounds folder next to MacIRC */
 	dlog("main: loading settings");
 	if (settings_load()) {
 		dlog("main: settings loaded");
