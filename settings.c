@@ -93,20 +93,6 @@ struct setting connect_defs[] = {
 };
 
 struct setting settings_defs[] = {
-	{ "Pushover API Token",	SETTING_STRING,		SETTING_FLAG_ALLOW_BLANK,
-		  30, 30,
-		"",					SETTINGS_PUSHOVER_API_ID,
-		offsetof(struct settings, pushover_api_token),
-		member_size(struct settings, pushover_api_token) },
-	{ "Pushover User Key",	SETTING_STRING,		SETTING_FLAG_ALLOW_BLANK,
-		  30, 30,
-		"",					SETTINGS_PUSHOVER_USER_ID,
-		offsetof(struct settings, pushover_user_key),
-		member_size(struct settings, pushover_user_key) },
-	{ "Other Pushover Options",	SETTING_STRING,	0, 0, 0,
-		"",					SETTINGS_PUSHOVER_OPTS_ID,
-		offsetof(struct settings, pushover_options),
-		member_size(struct settings, pushover_options) },
 	{ "Channels in tabs",	SETTING_BOOL,		0, 0, 1,
 		"0",				SETTINGS_USE_TABS_ID,
 		offsetof(struct settings, use_tabs),

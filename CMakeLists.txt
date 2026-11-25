@@ -22,7 +22,7 @@ endforeach()
 target_include_directories(mbedx509 BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/compat)
 
 add_application(MacIRC
-    main.c chatter.c focusable.c http.c irc.c settings.c tcp.c utf8.c util.c
+    main.c chatter.c focusable.c irc.c settings.c tcp.c utf8.c util.c
     strnatcmp.c resolve.c mpwstubs.c debuglog.c
     tls.c pin.c macentropy.c
     macirc.r
@@ -30,7 +30,7 @@ add_application(MacIRC
 )
 # THINK C included the whole Toolbox in every file; macheaders.h does the
 # same. Wallops' code is as THINK C allowed: relax two newer GCC checks.
-set_source_files_properties(main.c chatter.c focusable.c http.c irc.c settings.c tcp.c utf8.c util.c
+set_source_files_properties(main.c chatter.c focusable.c irc.c settings.c tcp.c utf8.c util.c
     strnatcmp.c resolve.c mpwstubs.c debuglog.c pin.c
     PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/macheaders.h;-Wno-incompatible-pointer-types;-Wno-int-conversion")
 # tls.c and macentropy.c call mbedTLS (68020 code)

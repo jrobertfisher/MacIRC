@@ -17,7 +17,6 @@
 #include <string.h>
 #include <stdarg.h>
 #include "chatter.h"
-#include "http.h"
 #include "irc.h"
 #include "settings.h"
 #include "tcp.h"
@@ -522,11 +521,9 @@ notify(struct focusable *focusable, char *msg, char *titlefmt, ...)
 		vsnprintf(title, sizeof(title), titlefmt, argptr);
 		va_end(argptr);
 
-		if (settings.pushover_api_token[0] && settings.pushover_user_key[0])
-			pushover(settings.pushover_api_token,
-			  settings.pushover_user_key, settings.pushover_options, title,
-			  msg);
-		/* otherwise maybe stop the screen saver? */
+		/* MacIRC: Wallops sent this to Pushover over plain HTTP here;
+		   removed (a paid service, and unencrypted) */
+		(void)title;
 	}
 }
 

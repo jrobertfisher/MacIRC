@@ -43,10 +43,7 @@
 #define DEFAULT_TLS				"1"
 
 #define SETTINGS_DLOG_ID		129
-#define SETTINGS_PUSHOVER_API_ID 2
-#define SETTINGS_PUSHOVER_USER_ID 3
-#define SETTINGS_PUSHOVER_OPTS_ID 4
-#define SETTINGS_USE_TABS_ID	8
+#define SETTINGS_USE_TABS_ID	2
 
 struct settings {
 	short version;
@@ -60,9 +57,8 @@ struct settings {
 	char channel[32];
 	unsigned char hide_motd;
 	unsigned long ignores;
-	char pushover_api_token[32];
-	char pushover_user_key[32];
-	char pushover_options[256];
+	char reserved[320];		/* MacIRC: was Wallops' Pushover settings;
+					   kept so the file's layout stays the same */
 	unsigned char tls;		/* MacIRC (version 2): a secure connection */
 	unsigned char use_tabs;	/* MacIRC (version 2): channels in tabs, not windows */
 };
