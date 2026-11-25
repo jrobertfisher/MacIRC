@@ -20,7 +20,6 @@
 #include "stdint.h"
 
 #define SETTINGS_FILENAME		"\pMacIRC Preferences"
-#define OLD_SETTINGS_FILENAME	"\pWallops Preferences"	/* read once if there's no MacIRC one */
 #define SETTINGS_FILE_CREATOR	'MIRC'
 
 #define CONNECT_DLOG_ID			128
@@ -45,9 +44,12 @@
 #define SETTINGS_DLOG_ID		129
 #define SETTINGS_USE_TABS_ID	2
 
+/* the MacIRC Preferences file: this struct as it is in memory. A file
+   with another version or size is ignored (MacIRC starts from the
+   Connect dialog) rather than misread. */
 struct settings {
 	short version;
-#define SETTINGS_VERSION	2
+#define SETTINGS_VERSION	1
 	char server[64];
 	unsigned short port;
 	char password[32];
@@ -56,11 +58,9 @@ struct settings {
 	char realname[32];
 	char channel[32];
 	unsigned char hide_motd;
+	unsigned char tls;		/* a secure connection */
+	unsigned char use_tabs;		/* channels in tabs, not windows */
 	unsigned long ignores;
-	char reserved[320];		/* MacIRC: was Wallops' Pushover settings;
-					   kept so the file's layout stays the same */
-	unsigned char tls;		/* MacIRC (version 2): a secure connection */
-	unsigned char use_tabs;	/* MacIRC (version 2): channels in tabs, not windows */
 };
 
 extern struct settings settings;
