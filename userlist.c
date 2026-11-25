@@ -10,6 +10,7 @@
 #include "inputline.h"
 #include "userlist.h"
 #include "util.h"
+#include <Balloons.h>
 
 #define UL_WIDTH	190
 #define UL_HEIGHT	330
@@ -29,6 +30,29 @@ static const bool btn_needs_op[B_COUNT] = { true, true, true, true, true,
 
 static const char mode_chars[] = "tnipsmlk";
 
+/* Balloon Help (Help > Show Balloons) for the mode switches and buttons */
+static const char *mode_help[8] = {
+	"t: Topic protected. Only channel ops can change the topic.",
+	"n: No outside messages. Only people in the channel can send to it.",
+	"i: Invite only. People can join only when invited (/invite).",
+	"p: Private. The channel is private.",
+	"s: Secret. The channel is hidden from /list and /whois.",
+	"m: Moderated. Only ops and voiced users can talk.",
+	"l: User limit. At most a set number of people can join.",
+	"k: Key. Joining needs a password."
+};
+static const char *btn_help[B_COUNT] = {
+	"Op: make the selected user a channel operator.",
+	"DeOp: take channel operator status away from the selected user.",
+	"Kick: remove the selected user from the channel.",
+	"Ban: stop the selected user from joining the channel.",
+	"BanKick: ban the selected user, then kick them out.",
+	"Msg: start a private message to the selected user in the Input Line.",
+	"Ping: see how long a message takes to reach the selected user and back.",
+	"Whois: show who the selected user is and which channels they're in.",
+	"Query: open a private chat window with the selected user."
+};
+
 static struct {
 	struct focusable *focusable;
 	WindowPtr win;
@@ -46,6 +70,7 @@ static struct {
 	bool am_op;
 	unsigned long last_click;
 	short last_click_row;
+	short balloon;			/* item whose balloon is showing, or -1 */
 } ul;
 
 static void ul_update(struct focusable *f, EventRecord *e);
@@ -106,6 +131,7 @@ userlist_init(void)
 	ul.sb = NewControl(ul.win, &r, "\p", true, 0, 0, 0, scrollBarProc, 0);
 
 	ul.selected = -1;
+	ul.balloon = -1;
 	ul.focusable->win = ul.win;
 	ul.focusable->cookie = &ul;
 	ul.focusable->update = ul_update;
@@ -289,10 +315,67 @@ ul_update(struct focusable *f, EventRecord *e)
 	TextSize(12);
 }
 
+/* shows a balloon for the mode switch or button under the mouse, when
+   Balloon Help is on */
+static void
+ul_balloons(void)
+{
+	Point g, p;
+	WindowPtr w;
+	short item = -1, n;
+	Rect r;
+	const char *text = NULL;
+	HMMessageRecord msg;
+	GrafPtr old;
+
+	if (!HMGetBalloons())
+		return;
+	GetPort(&old);
+	SetPort(ul.win);
+	GetMouse(&p);           /* in the Users window's coordinates */
+	g = p;
+	LocalToGlobal(&g);
+	if (FindWindow(g, &w) == inContent && w == ul.win) {
+		for (n = 0; n < 8 && item < 0; n++)
+			if (PtInRect(p, &ul.mode_r[n])) {
+				item = n;
+				text = mode_help[n];
+				r = ul.mode_r[n];
+			}
+		for (n = 0; n < B_COUNT && item < 0; n++)
+			if (PtInRect(p, &(*ul.btn[n])->contrlRect)) {
+				item = 8 + n;
+				text = btn_help[n];
+				r = (*ul.btn[n])->contrlRect;
+			}
+	}
+	if (item != ul.balloon) {
+		if (ul.balloon >= 0)
+			HMRemoveBalloon();
+		ul.balloon = item;
+		if (item >= 0) {
+			Point tip;
+			memset(&msg, 0, sizeof(msg));
+			msg.hmmHelpType = khmmString;
+			msg.u.hmmString[0] = strlen(text);
+			memcpy(msg.u.hmmString + 1, text, msg.u.hmmString[0]);
+			tip.h = r.left + (r.right - r.left) / 2;
+			tip.v = r.top + (r.bottom - r.top) / 2;
+			LocalToGlobal(&tip);
+			LocalToGlobal((Point *)&r.top);
+			LocalToGlobal((Point *)&r.bottom);
+			HMShowBalloon(&msg, tip, &r, NULL, 0, 0, kHMRegularWindow);
+		}
+	}
+	SetPort(old);
+}
+
 static void
 ul_idle(struct focusable *f, EventRecord *e)
 {
 	struct irc_channel *ch = ul_target();
+
+	ul_balloons();
 
 	(void)f;
 	(void)e;
