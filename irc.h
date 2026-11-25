@@ -88,6 +88,7 @@ struct irc_connection {
 	bool did_autojoin;
 	bool hide_motd;
 	bool show_stats;		/* MacIRC: /lusers asked for the stats */
+	bool use_tls;			/* MacIRC: a secure connection */
 	struct irc_tls *tls;		/* MacIRC: TLS session (port 6697), or NULL */
 	unsigned long tls_start;
 	struct irc_channels_head channels_list;
@@ -111,7 +112,7 @@ extern struct irc_connections_head irc_connections_list;
 struct irc_connection * irc_connect(struct chatter *chatter,
   const char *server, const unsigned short port, const char *password,
   const char *nick, const char *ident, const char *realname,
-  bool hide_motd, const char *channel);
+  bool hide_motd, const char *channel, bool tls);
 void irc_close_connection(struct irc_connection *conn);
 void irc_dealloc_connection(struct irc_connection *conn);
 void irc_process(struct irc_connection *conn);

@@ -86,6 +86,10 @@ struct setting connect_defs[] = {
 		DEFAULT_CHANNEL,	CONNECT_CHANNEL_ID,
 		offsetof(struct settings, channel),
 		member_size(struct settings, channel) },
+	{ "Secure (TLS)",		SETTING_BOOL,		0, 0, 1,
+		DEFAULT_TLS,		CONNECT_TLS_ID,
+		offsetof(struct settings, tls),
+		member_size(struct settings, tls) },
 };
 
 struct setting settings_defs[] = {
@@ -127,6 +131,13 @@ settings_load(void)
 	pb.ioParam.ioPermssn = fsRdPerm;
 	pb.fileParam.ioDirID = dirid;
 	error = PBHOpen(&pb, false);
+	if (error == fnfErr) {
+		/* MacIRC: no settings yet; use Wallops' if there are some (the
+		   layout is the same, and they'll be saved under MacIRC's name) */
+		static char old_fn[] = OLD_SETTINGS_FILENAME;
+		pb.ioParam.ioNamePtr = (StringPtr)&old_fn;
+		error = PBHOpen(&pb, false);
+	}
 	if (error) {
 		if (error != fnfErr)
 			panic("Failed reading preferences file %s: %d", PtoCstr(fn),
@@ -140,6 +151,11 @@ settings_load(void)
 	
 	while (tsettings.version < SETTINGS_VERSION) {
 		switch (tsettings.version) {
+		case 1:
+			/* MacIRC: version 2 adds "secure connection"; on for the
+			   usual TLS port */
+			tsettings.tls = (tsettings.port == 6697);
+			break;
 		default:
 			FSClose(pb.ioParam.ioRefNum);
 			

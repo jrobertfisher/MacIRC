@@ -289,7 +289,7 @@ struct irc_connection *
 irc_connect(struct chatter *chatter, const char *server,
   const unsigned short port, const char *password, const char *nick,
   const char *ident, const char *realname, bool hide_motd,
-  const char *channel)
+  const char *channel, bool tls)
 {
 	struct irc_connection *conn;
 	char ip_str[] = "255.255.255.255";
@@ -329,6 +329,7 @@ irc_connect(struct chatter *chatter, const char *server,
 	if (conn->realname == NULL)
 		goto conn_fail;
 	conn->hide_motd = hide_motd;
+	conn->use_tls = tls;
 	if (channel && channel[0]) {
 		conn->channel_autojoin = xstrdup(channel);
 		if (conn->channel_autojoin == NULL)
@@ -372,12 +373,11 @@ irc_connect(struct chatter *chatter, const char *server,
 	
 	conn->state = IRC_STATE_UNREGISTERED;
 
-	if (conn->port == IRC_TLS_PORT) {
+	if (conn->use_tls) {
 		short r;
 		if (!irc_tls_cpu_ok()) {
 			chatter_printf(conn->chatter, conn, NULL,
-			  "$B*!* Secure connections (port %d) need a 68020 or "
-			  "later$0", IRC_TLS_PORT);
+			  "$B*!* Secure connections need a 68020 or later$0");
 			conn->state = IRC_STATE_DEAD;
 			return conn;
 		}
@@ -1750,7 +1750,7 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		
 		new = irc_connect(conn->chatter, str ? str : conn->hostname,
 		  conn->port, conn->password, conn->nick, conn->ident,
-		  conn->realname, conn->hide_motd, autojoin);
+		  conn->realname, conn->hide_motd, autojoin, conn->use_tls);
 		
 		if (new->state == IRC_STATE_UNREGISTERED) {
 			/* the new connection succeeded, kill the old one */

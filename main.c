@@ -42,7 +42,7 @@ void handle_exit(void);
 bool handle_menu(long menu_id);
 void show_connect_dialog(bool use_defaults);
 void do_connect(void);
-void wallops_about(void);
+void macirc_about(void);
 
 short
 main(void)
@@ -253,7 +253,7 @@ do_connect(void)
 {
 	chatter_init(settings.server, settings.port, settings.password,
 	  settings.nick, settings.ident, settings.realname,
-	  settings.hide_motd, settings.channel);
+	  settings.hide_motd, settings.channel, settings.tls);
 }
 
 bool
@@ -267,7 +267,7 @@ handle_menu(long menu_id)
 	case APPLE_MENU_ID:
 		switch (LoWord(menu_id)) {
 		case APPLE_MENU_ABOUT_ID:
-			wallops_about();
+			macirc_about();
 			ret = true;
 			break;
 		default: {
@@ -538,57 +538,40 @@ cancel_notification(void)
 	memset(&notification, 0, sizeof(notification));
 }
 
+/* MacIRC: About, laid out like MacShell's (macirc.r): the icon, the
+   version and the project page. A click or a key closes it. */
 void
-wallops_about(void)
+macirc_about(void)
 {
-	char vers_s[255];
-	char short_vers[255] = { 0 };
 	DialogPtr dp;
-	StringHandle dast;
-	VersRecHndl vers;
-	Rect bounds;
-	short hit, vlen, n;
-	Handle h, ihandle;
-	
-	vers = (VersRecHndl)GetResource('vers', 1);
-	if (!vers)
-		panic("No vers");
-		
-	/*
-	 * vers "long version string" is a pascal string after the
-	 * short version pascal string
-	 */
-	HLock(vers);
-	vlen = (*vers)->shortVersion[0];
-	memcpy(short_vers, (*vers)->shortVersion + vlen + 1,
-	  sizeof((*vers)->shortVersion) - vlen - 1);
-	PtoCstr(short_vers);
-	snprintf(vers_s, sizeof(vers_s), "%s %s", PROGRAM_NAME, short_vers);
-	for (n = 0; n < sizeof(vers_s); n++) {
-		if (vers_s[n] == '©') {
-			vers_s[n - 1] = '\r';
-			break;
-		}
-	}
-	ReleaseResource(vers);
-	
-	CtoPstr(vers_s);
+	EventRecord ev;
+	GrafPtr old_port;
 
+	GetPort(&old_port);
 	dp = GetNewDialog(ABOUT_DLOG_ID, 0L, (WindowPtr)-1L);
-
-	ParamText(vers_s, "\p" HOMEPAGE, "\pI miss you, Carl", "\p");
-	
-	center_in_screen(((DialogPeek)dp)->window.port.portRect.right,
-	  ((DialogPeek)dp)->window.port.portRect.bottom, false, &bounds);
-	MoveWindow(dp, bounds.left, bounds.top, false);
-	SetPort(dp);
+	if (dp == NULL)
+		return;
 	ShowWindow(dp);
-
+	SetPort(dp);
+	DrawDialog(dp);
+	FlushEvents(mDownMask | keyDownMask | mUpMask, 0);
 	for (;;) {
-		ModalDialog(ModalDialogFilter, &hit);
-		if (hit == ok)
+		if (!WaitNextEvent(mDownMask | keyDownMask | updateMask, &ev, 20, NULL))
+			continue;
+		if (ev.what == updateEvt && (DialogPtr)ev.message == dp) {
+			BeginUpdate(dp);
+			DrawDialog(dp);
+			EndUpdate(dp);
+		} else if (ev.what == mouseDown) {
+			WindowPtr w;
+			/* the title bar drags it; any other click closes it */
+			if (FindWindow(ev.where, &w) == inDrag && w == dp)
+				DragWindow(dp, ev.where, &screenBits.bounds);
+			else
+				break;
+		} else if (ev.what == keyDown)
 			break;
 	}
-	
 	DisposDialog(dp);
+	SetPort(old_port);
 }

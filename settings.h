@@ -19,8 +19,9 @@
 
 #include "stdint.h"
 
-#define SETTINGS_FILENAME		"\pWallops Preferences"
-#define SETTINGS_FILE_CREATOR	'WLOP'
+#define SETTINGS_FILENAME		"\pMacIRC Preferences"
+#define OLD_SETTINGS_FILENAME	"\pWallops Preferences"	/* read once if there's no MacIRC one */
+#define SETTINGS_FILE_CREATOR	'MIRC'
 
 #define CONNECT_DLOG_ID			128
 #define CONNECT_SERVER_ID		2
@@ -31,13 +32,15 @@
 #define CONNECT_REALNAME_ID		7
 #define CONNECT_HIDE_MOTD_ID	8
 #define CONNECT_CHANNEL_ID		9
+#define CONNECT_TLS_ID			18
 
 #define DEFAULT_SERVER_NAME		"irc.libera.chat"
-#define DEFAULT_PORT			"6667"
-#define DEFAULT_IDENT			"wallops"
+#define DEFAULT_PORT			"6697"
+#define DEFAULT_IDENT			"macirc"
 #define DEFAULT_REALNAME		"A Macintosh User"
 #define DEFAULT_CHANNEL			"#cyberpals"
 #define DEFAULT_HIDE_MOTD		"0"
+#define DEFAULT_TLS				"1"
 
 #define SETTINGS_DLOG_ID		129
 #define SETTINGS_PUSHOVER_API_ID 2
@@ -46,7 +49,7 @@
 
 struct settings {
 	short version;
-#define SETTINGS_VERSION	1
+#define SETTINGS_VERSION	2
 	char server[64];
 	unsigned short port;
 	char password[32];
@@ -59,6 +62,7 @@ struct settings {
 	char pushover_api_token[32];
 	char pushover_user_key[32];
 	char pushover_options[256];
+	unsigned char tls;		/* MacIRC (version 2): a secure connection */
 };
 
 extern struct settings settings;

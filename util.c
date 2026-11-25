@@ -1464,9 +1464,21 @@ gestalt_machine_type(void)
 	short error;
 	long resp;
 	
+	static char name[64];
+	Str255 pname;
+
 	error = Gestalt(gestaltMachineType, &resp);
 	if (error)
-		return NULL;
+		return "Macintosh";
+	/* MacIRC: Mac OS's own name for this model (the System's list of
+	   machine names), which knows every Mac, not just the older ones */
+	pname[0] = 0;
+	GetIndString(pname, kMachineNameStrID, (short)resp);
+	if (pname[0] > 0) {
+		memcpy(name, pname + 1, pname[0]);
+		name[pname[0]] = '\0';
+		return name;
+	}
 	switch (resp) {
 	case gestaltClassic:
 		return "Macintosh 128K";
@@ -1500,7 +1512,7 @@ gestalt_machine_type(void)
 		return "Macintosh LC";
 	}
 	
-	return NULL;
+	return "Macintosh";     /* MacIRC: never NULL */
 }
 
 char *

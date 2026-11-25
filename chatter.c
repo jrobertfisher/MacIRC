@@ -61,7 +61,7 @@ bool chatter_tab_complete(struct chatter *chatter);
 struct chatter *
 chatter_init(const char *server, const unsigned short port,
   const char *password, const char *nick, const char *ident,
-  const char *realname, bool hide_motd, const char *channel)
+  const char *realname, bool hide_motd, const char *channel, bool tls)
 {
 	struct focusable *focusable;
 	struct chatter *chatter;
@@ -153,7 +153,7 @@ chatter_init(const char *server, const unsigned short port,
 	dlog("chatter_init: welcome printed");
 	tab = SLIST_FIRST(&chatter->tabs_list);
 	tab->conn = irc_connect(chatter, server, port, password, nick, ident,
-	  realname, hide_motd, channel);
+	  realname, hide_motd, channel, tls);
 	
 	DrawControls(chatter->win);
 	chatter_update_titlebar(chatter);

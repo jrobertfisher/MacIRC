@@ -25,7 +25,7 @@ add_application(MacIRC
     main.c chatter.c focusable.c http.c irc.c settings.c tcp.c utf8.c util.c
     strnatcmp.c resolve.c mpwstubs.c debuglog.c
     tls.c pin.c macentropy.c
-    wallops.r macirc.r
+    macirc.r
     CREATOR MIRC
 )
 # THINK C included the whole Toolbox in every file; macheaders.h does the

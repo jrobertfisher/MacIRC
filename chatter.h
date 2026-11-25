@@ -23,8 +23,8 @@
 #include "irc.h"
 #include "util.h"
 
-#define PROGRAM_NAME			"Wallops"
-#define HOMEPAGE				"http://jcs.org/wallops"
+#define PROGRAM_NAME			"MacIRC"
+#define HOMEPAGE				"https://www.github.com/jrobertfisher/MacIRC"
 
 #define CHATTER_FONT			geneva
 #define CHATTER_FONT_SIZE		10
@@ -113,7 +113,7 @@ void cancel_notification(void);
 struct chatter * chatter_init(const char *server,
   const unsigned short port, const char *password, const char *nick,
   const char *ident, const char *realname, bool hide_motd,
-  const char *channel);
+  const char *channel, bool tls);
 void chatter_update_titlebar(struct chatter *chatter);
 size_t chatter_printf(struct chatter *chatter, struct irc_connection *conn,
   char *dest_tab, const char *format, ...);

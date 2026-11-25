@@ -1,19 +1,142 @@
-/* MacIRC resources that THINK C used to add itself. */
+/*
+ * MacIRC resources. The menus and dialogs started as Wallops' (by joshua
+ * stein, ISC license), here as readable Rez source. Icons and the About
+ * picture are generated into icons.r by tools/make_icons.py.
+ */
 #include "Processes.r"
+#include "Dialogs.r"
+#include "Menus.r"
+#include "Finder.r"
+#include "MacTypes.r"
 
-resource 'SIZE' (-1) {
-    reserved, acceptSuspendResumeEvents, reserved, canBackground,
-    doesActivateOnFGSwitch, backgroundAndForeground, dontGetFrontClicks,
-    ignoreChildDiedEvents, is32BitCompatible, notHighLevelEventAware,
-    onlyLocalHLEvents, notStationeryAware, dontUseTextEditServices,
-    reserved, reserved, reserved,
-    1536 * 1024, 1024 * 1024
+#define MACIRC_VERSION "1.0"
+
+/* ---------------------------------------------------------------- menus */
+
+resource 'MENU' (128) {
+    128, textMenuProc, 0x7FFFFFFD, enabled, apple,
+    {
+        "About MacIRC...", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain
+    }
 };
 
-#include "Dialogs.r"
+resource 'MENU' (129) {
+    129, textMenuProc, 0x7FFFFFFB, enabled, "File",
+    {
+        "Connect...", noIcon, "N", noMark, plain;
+        "Settings...", noIcon, noKey, noMark, plain;
+        "-", noIcon, noKey, noMark, plain;
+        "Quit", noIcon, "Q", noMark, plain
+    }
+};
 
-/* MacIRC: certificate questions (irc.c). 300: a new server, Yes is the
-   default. 301: the certificate changed, No is the default. */
+resource 'MENU' (130) {
+    130, textMenuProc, allEnabled, enabled, "Edit",
+    {
+        "Cut", noIcon, "X", noMark, plain;
+        "Copy", noIcon, "C", noMark, plain;
+        "Paste", noIcon, "V", noMark, plain
+    }
+};
+
+resource 'MENU' (131) {
+    131, textMenuProc, allEnabled, enabled, "View",
+    {
+        "Previous Tab", noIcon, ",", noMark, plain;
+        "Next Tab", noIcon, ".", noMark, plain;
+        "Close Tab", noIcon, "W", noMark, plain;
+        "Ignore", noIcon, hierarchicalMenu, "\0x84", plain
+    }
+};
+
+resource 'MENU' (132) {
+    132, textMenuProc, allEnabled, enabled, "Ignore",
+    {
+        "Joins", noIcon, noKey, noMark, plain;
+        "Parts/Quits", noIcon, noKey, noMark, plain;
+        "Nick Changes", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MENU' (133) {
+    133, textMenuProc, 0x7FFFFFFD, enabled, "Window",
+    {
+        "Hide Windows", noIcon, "H", noMark, plain;
+        "-", noIcon, noKey, noMark, plain
+    }
+};
+
+resource 'MBAR' (128) { { 128; 129; 130; 131; 133 } };
+
+/* ------------------------------------------------------------- dialogs */
+
+/* warnings (util.c) */
+resource 'ALRT' (128) {
+    { 128, 128, 202, 372 }, 128,
+    { OK, visible, sound1; OK, visible, sound1; OK, visible, sound1; OK, visible, sound1 },
+    alertPositionMainScreen
+};
+resource 'DITL' (128) { {
+    { 46, 173, 66, 231 }, Button { enabled, "OK" };
+    { 9, 78, 43, 234 },   StaticText { disabled, "^0" }
+} };
+
+/* Connect: items 2-9 as in Wallops (settings.h), 18 = secure connection */
+resource 'DLOG' (128, "CONNECT_DLOG") {
+    { 52, 86, 296, 426 }, noGrowDocProc, invisible, goAway, 0, 129,
+    "Connect", alertPositionMainScreen
+};
+resource 'DITL' (129, "CONNECT_DITL") { {
+    { 215, 250, 235, 324 }, Button { enabled, "Connect" };
+    { 10, 150, 26, 324 },   EditText { enabled, "" };
+    { 35, 150, 51, 202 },   EditText { enabled, "6697" };
+    { 60, 150, 76, 244 },   EditText { enabled, "" };
+    { 85, 150, 101, 244 },  EditText { enabled, "" };
+    { 110, 150, 126, 244 }, EditText { enabled, "" };
+    { 135, 150, 151, 324 }, EditText { enabled, "" };
+    { 160, 150, 178, 180 }, CheckBox { enabled, "" };
+    { 185, 150, 201, 324 }, EditText { enabled, "" };
+    { 10, 10, 26, 85 },     StaticText { disabled, "Server:" };
+    { 35, 10, 51, 94 },     StaticText { disabled, "Server Port:" };
+    { 60, 10, 76, 137 },    StaticText { disabled, "Server Password:" };
+    { 85, 10, 101, 85 },    StaticText { disabled, "Nick:" };
+    { 110, 10, 126, 85 },   StaticText { disabled, "Ident:" };
+    { 135, 10, 151, 85 },   StaticText { disabled, "Real Name:" };
+    { 160, 10, 176, 85 },   StaticText { disabled, "Hide MOTD:" };
+    { 185, 10, 202, 114 },  StaticText { disabled, "Join Channel:" };
+    { 34, 212, 52, 330 },   CheckBox { enabled, "Secure (TLS)" }
+} };
+
+/* About MacIRC, laid out like MacShell's: a click or a key closes it */
+resource 'DLOG' (130, "ABOUT") {
+    { 0, 0, 156, 560 }, movableDBoxProc, invisible, noGoAway, 0, 130,
+    "About MacIRC", alertPositionMainScreen
+};
+resource 'DITL' (130, "ABOUT_DITL") { {
+    { 14, 10, 142, 138 },   Picture { disabled, 128 };
+    { 14, 156, 32, 550 },   StaticText { disabled, "MacIRC v" MACIRC_VERSION };
+    { 34, 156, 52, 550 },   StaticText { disabled, "IRC client for MacOS 7+" };
+    { 54, 156, 72, 550 },   StaticText { disabled, "https://www.github.com/jrobertfisher/MacIRC" }
+} };
+
+/* Settings (Pushover), as in Wallops */
+resource 'DLOG' (129, "SETTINGS_DLOG") {
+    { 106, 14, 222, 474 }, noGrowDocProc, invisible, goAway, 0, 131,
+    "Settings", alertPositionMainScreen
+};
+resource 'DITL' (131, "SETTINGS_DITL") { {
+    { 90, 191, 110, 265 }, Button { enabled, "Save" };
+    { 10, 190, 26, 446 },  EditText { enabled, "" };
+    { 35, 190, 51, 446 },  EditText { enabled, "" };
+    { 60, 190, 76, 446 },  EditText { enabled, "" };
+    { 10, 10, 26, 159 },   StaticText { disabled, "Pushover API Token:" };
+    { 35, 10, 52, 150 },   StaticText { disabled, "Pushover User Key:" };
+    { 60, 10, 77, 178 },   StaticText { disabled, "Other Pushover Options:" }
+} };
+
+/* certificate questions (irc.c). 300: a new server, Yes is the default.
+   301: the certificate changed, No is the default. */
 resource 'ALRT' (300) {
     { 0, 0, 170, 420 }, 300,
     { OK, visible, silent; OK, visible, silent; OK, visible, silent; OK, visible, silent },
@@ -25,7 +148,6 @@ resource 'DITL' (300) { {
     { 12, 64, 126, 404 },   StaticText { disabled, "^0" };
     { 12, 16, 44, 48 },     Icon { disabled, 1 }
 } };
-
 resource 'ALRT' (301) {
     { 0, 0, 190, 420 }, 301,
     { OK, visible, silent; OK, visible, silent; OK, visible, silent; OK, visible, silent },
@@ -37,3 +159,27 @@ resource 'DITL' (301) { {
     { 12, 64, 146, 404 },   StaticText { disabled, "^0" };
     { 12, 16, 44, 48 },     Icon { disabled, 2 }
 } };
+
+/* --------------------------------------------- application information */
+
+resource 'vers' (1) {
+    0x01, 0x00, release, 0x00, verUS, MACIRC_VERSION,
+    MACIRC_VERSION ", IRC client for MacOS 7+"
+};
+
+resource 'BNDL' (128) {
+    'MIRC', 0, { 'ICN#', { 0, 128 }; 'FREF', { 0, 128 } }
+};
+resource 'FREF' (128) { 'APPL', 0, "" };
+data 'MIRC' (0, "Owner resource") { $"0A" "MacIRC 1.0" };
+
+resource 'SIZE' (-1) {
+    reserved, acceptSuspendResumeEvents, reserved, canBackground,
+    doesActivateOnFGSwitch, backgroundAndForeground, dontGetFrontClicks,
+    ignoreChildDiedEvents, is32BitCompatible, notHighLevelEventAware,
+    onlyLocalHLEvents, notStationeryAware, dontUseTextEditServices,
+    reserved, reserved, reserved,
+    1536 * 1024, 1024 * 1024
+};
+
+#include "icons.r"
