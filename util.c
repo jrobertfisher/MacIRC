@@ -1905,16 +1905,16 @@ PasswordDialogFieldFinish(void)
 }
 
 /* (*(some_te))->caretHook = NullCaretHook; */
-/* MacIRC: in GCC's assembler; drops the return address so the caret
-   is never drawn, as Wallops' THINK C version did. Pascal functions
-   have upper-case names, as in MPW. */
-pascal void NullCaretHook(void);
-__asm__(
-	".text\n"
-	".globl NULLCARETHOOK\n"
-	"NULLCARETHOOK:\n"
-	"\tmove.l %sp@+,%d0\n"
-	"\trts\n");
+/* MacIRC: TextEdit calls the caret hook as it calls InvertRect: with a
+   pointer to the caret's rectangle on the stack, which the hook must remove
+   (Pascal convention). Doing nothing else means no caret is drawn. (A
+   literal translation of Wallops' THINK C assembler crashed: THINK wrapped
+   it in a stack frame that GCC doesn't.) */
+pascal void
+NullCaretHook(const Rect *r)
+{
+	(void)r;
+}
 
 static bool menu_bar_hidden = false;
 static short old_mbar_height;

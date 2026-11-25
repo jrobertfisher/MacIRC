@@ -212,7 +212,7 @@ void PasswordDialogFieldFilterSetup(short ditl_id, char *storage,
 pascal bool PasswordDialogFieldFilter(DialogPtr dlg, EventRecord *event,
   short *hit);
 void PasswordDialogFieldFinish(void);
-pascal void NullCaretHook(void);
+pascal void NullCaretHook(const Rect *r);
 void HideMenuBar(void);
 void RestoreHiddenMenuBar(void);
 bool CommandPeriodPressed(void);

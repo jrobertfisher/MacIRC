@@ -21,6 +21,7 @@
 #include "chatter.h"
 #include "irc.h"
 #include "settings.h"
+#include "debuglog.h"
 
 short irc_recv(struct irc_connection *conn);
 size_t irc_send(struct irc_connection *conn, char *line, size_t size);
@@ -116,6 +117,7 @@ irc_connect(struct chatter *chatter, const char *server,
 		return conn;
 	}
 	
+	dlog("irc_connect: resolving %s", conn->hostname);
 	if ((err = DNSResolveName(conn->hostname, &ip, NULL)) != 0) {
 		chatter_printf(conn->chatter, conn, NULL,
 		  "$B*!* Couldn't resolve host %s (%d)$0", conn->hostname, err);
@@ -124,6 +126,7 @@ irc_connect(struct chatter *chatter, const char *server,
 	}
 
 	long2ip(ip, ip_str);
+	dlog("irc_connect: %s, opening", ip_str);
 		
 	if ((err = _TCPActiveOpen(&conn->send_pb, conn->stream, ip,
 	  conn->port, &local_ip, &local_port, NULL, NULL, false)) != noErr) {
@@ -139,6 +142,7 @@ irc_connect(struct chatter *chatter, const char *server,
 	  ip_str, conn->port);
 	
 	conn->state = IRC_STATE_UNREGISTERED;
+	dlog("irc_connect: connected");
 
 	return conn;
 	

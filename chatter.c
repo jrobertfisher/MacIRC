@@ -21,6 +21,7 @@
 #include "irc.h"
 #include "settings.h"
 #include "util.h"
+#include "debuglog.h"
 #include "utf8.h"
 
 #define NICK_LIST_WIDTH			75
@@ -104,11 +105,13 @@ chatter_init(const char *server, const unsigned short port,
 	}
 	
 	snprintf(title, sizeof(title), "%s: Disconnected", PROGRAM_NAME);
+	dlog("chatter_init: before NewWindow");
 	chatter->win = NewWindow(0L, &bounds, CtoPstr(title), false,
 	  documentProc, (WindowPtr)-1L, true, 0);
 	if (!chatter->win)
 		panic("Can't create chatter window");
 	
+	dlog("chatter_init: window made");
 	SetPort(chatter->win);
 	TextFont(applFont);
 	TextSize(CHATTER_FONT_SIZE);
@@ -118,6 +121,7 @@ chatter_init(const char *server, const unsigned short port,
 	bounds.top = bounds.left = 0;
 	chatter_layout(chatter, true, &bounds);
 
+	dlog("chatter_init: layout done");
 	focusable->win = chatter->win;
 	focusable->cookie = chatter;
 	focusable->wait_type = chatter_wait_type;
@@ -133,6 +137,7 @@ chatter_init(const char *server, const unsigned short port,
 	focusable->resume = chatter_resume;
 	focusable_add(focusable);
 	
+	dlog("chatter_init: focusable added");
 	chatter_update_menu(focusable);
 	chatter_draw_tab_bar(chatter);
 	
@@ -140,10 +145,12 @@ chatter_init(const char *server, const unsigned short port,
 	CtoPstr(title);
 	InsMenuItem(window_menu, title, WINDOW_MENU_N_ID + focusable->id);
 	  
+	dlog("chatter_init: window menu done");
 	chatter_printf(chatter, NULL, NULL,
 	  "$B***$0 Welcome to %s %s",
 	  PROGRAM_NAME, get_version(false));
 
+	dlog("chatter_init: welcome printed");
 	tab = SLIST_FIRST(&chatter->tabs_list);
 	tab->conn = irc_connect(chatter, server, port, password, nick, ident,
 	  realname, hide_motd, channel);
@@ -195,12 +202,16 @@ chatter_layout(struct chatter *chatter, bool init, Rect *win_bounds)
 	inset_bounds.bottom -= 1;
 	inset_bounds.right = win_bounds->right * 2;
 	if (init) {
+		dlog("layout: TENew");
 		chatter->input_te = TENew(&inset_bounds, &bounds);
+		dlog("layout: TENew done %lx", (long)chatter->input_te);
 		HLock(chatter->input_te);
 		(*(chatter->input_te))->crOnly = -1;
 		HUnlock(chatter->input_te);
 		TEAutoView(true, chatter->input_te);
+		dlog("layout: TEActivate input");
 		TEActivate(chatter->input_te);
+		dlog("layout: input ready");
 	} else {
 		HLock(chatter->input_te);
 		(*(chatter->input_te))->viewRect = bounds;
@@ -256,7 +267,9 @@ chatter_add_tab(struct chatter *chatter, Rect *win_bounds,
 		strlcpy(tab->query_nick, query_nick, sizeof(tab->query_nick));
 
 	chatter_layout_tab(chatter, tab, win_bounds, true);
+	dlog("add_tab: focus");
 	chatter_focus_tab(chatter, tab);
+	dlog("add_tab: focused");
 
 	if (conn)
 		chatter_reveal_shadow(chatter);
@@ -307,10 +320,11 @@ chatter_layout_tab(struct chatter *chatter, struct chatter_tab *tab,
 		bounds.right = win_bounds->right + 1;
 	bounds.left = bounds.right - SCROLLBAR_WIDTH;
 	bounds.bottom += 1;
-	if (init)
+	if (init) {
+		dlog("layout_tab: NewControl");
 		tab->messages_scroller = NewControl(chatter->win, &bounds,
 		  "\p", true, 1, 1, 1, scrollBarProc, 0L);
-	else {
+	} else {
 		HLock(tab->messages_scroller);
 		MoveControl(tab->messages_scroller, bounds.left, bounds.top);
 		SizeControl(tab->messages_scroller, bounds.right - bounds.left,
@@ -326,9 +340,13 @@ chatter_layout_tab(struct chatter *chatter, struct chatter_tab *tab,
 	InsetRect(&inset_bounds, 4, 4);
 	EraseRect(&bounds);
 	if (init) {
+		dlog("layout_tab: TEStylNew");
 		tab->messages_te = TEStylNew(&inset_bounds, &bounds);
+		dlog("layout_tab: TEStylNew done");
 		(*(tab->messages_te))->caretHook = NullCaretHook;
+		dlog("layout_tab: TEActivate messages");
 		TEActivate(tab->messages_te);
+		dlog("layout_tab: autoscroll");
 		chatter_autoscroll(chatter, tab->messages_te,
 		  tab->messages_scroller, false);
 	} else {
@@ -402,13 +420,17 @@ chatter_focus_tab(struct chatter *chatter, struct chatter_tab *tab)
 	}
 	
 	chatter->current_tab = tab;
-	
+	dlog("focus: erase");
 	HLock(tab->messages_te);
 	EraseRect(&(*(tab->messages_te))->viewRect);
+	dlog("focus: TEActivate");
 	TEActivate(tab->messages_te);
+	dlog("focus: TEUpdate");
 	TEUpdate(&(*(tab->messages_te))->viewRect, tab->messages_te);
 	HUnlock(tab->messages_te);
+	dlog("focus: ShowControl");
 	ShowControl(tab->messages_scroller);
+	dlog("focus: shown");
 	if (tab->nick_list) {
 		HLock(tab->nick_list);
 		EraseRect(&(*(tab->nick_list))->rView);
@@ -418,16 +440,18 @@ chatter_focus_tab(struct chatter *chatter, struct chatter_tab *tab)
 		HUnlock(tab->nick_list);
 	}
 	
+	dlog("focus: input");
 	HLock(chatter->input_te);
 	EraseRect(&(*(chatter->input_te))->viewRect);
 	TEUpdate(&(*(chatter->input_te))->viewRect, chatter->input_te);
 	HUnlock(chatter->input_te);
-	
+	dlog("focus: DrawControls");
 	DrawControls(chatter->win);
-
+	dlog("focus: tab bar");
 	chatter_draw_tab_bar(chatter);
+	dlog("focus: reveal");
 	chatter_reveal_shadow(chatter);
-	
+	dlog("focus: menu");
 	if (chatter->focusable)
 		chatter_update_menu(chatter->focusable);
 	
@@ -1008,10 +1032,13 @@ void
 chatter_update_menu(struct focusable *focusable)
 {
 	struct chatter *chatter = (struct chatter *)(focusable->cookie);
-	struct chatter_tab *tab = chatter->current_tab;
+	struct chatter_tab *tab;
 	
-	if (!chatter)
+	/* MacIRC: check before use; this is called while the window is being
+	   set up, before focusable->cookie is set */
+	if (!chatter || !chatter->current_tab)
 		return;
+	tab = chatter->current_tab;
 		
 	HLock(chatter->input_te);
 	HLock(tab->messages_te);
@@ -1531,12 +1558,14 @@ chatter_use_shadow(struct chatter *chatter)
 	if (++chatter->shadow_refcnt != 1)
 		return;
 		
+	dlog("use_shadow: rowBytes %d base %lx win rowBytes %x", chatter->shadow.rowBytes, (long)chatter->shadow.baseAddr, (unsigned)thePort->portBits.rowBytes);
 	shadow_cur_bits = thePort->portBits;
 	
 	SetRect(&chatter->shadow.bounds, 0, 0,
 	  chatter->win->portRect.right - chatter->win->portRect.left,
 	  chatter->win->portRect.bottom - chatter->win->portRect.top);
 	SetPortBits(&chatter->shadow);
+	dlog("use_shadow: CopyBits");
 	CopyBits(&chatter->win->portBits, &chatter->shadow,
 	  &chatter->shadow.bounds, &chatter->shadow.bounds, srcCopy, nil);
 }

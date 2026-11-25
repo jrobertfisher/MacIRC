@@ -22,6 +22,7 @@
 #include "settings.h"
 #include "tcp.h"
 #include "util.h"
+#include "debuglog.h"
 
 NMRec notification = { 0 };
 struct settings settings;
@@ -56,6 +57,7 @@ main(void)
 	long wait_ticks;
 	short wait_type;
 	
+	dlog("main: start");
 	SetApplLimit(GetApplLimit() - (1024 * 8));
 
 	InitGraf(&thePort);
@@ -68,7 +70,9 @@ main(void)
 	InitCursor();
 	MaxApplZone();
 	
+	dlog("main: toolbox ready");
 	util_init();
+	dlog("main: util_init done");
 	_atexit(handle_exit);
 	
 	if (!(mbar = GetNewMBar(MBAR_ID)))
@@ -89,6 +93,7 @@ main(void)
 	if (!(window_menu = GetMenu(WINDOW_MENU_ID)))
 		panic("No Window menu");
 	update_menu();
+	dlog("main: menus ready");
 #ifdef MALLOC_DEBUG
 	debug_menu = NewMenu(DEBUG_MENU_DUMP_ID, "\pDebug");
 	AppendMenu(debug_menu, "\pDump Allocations");
@@ -96,7 +101,9 @@ main(void)
 #endif
 	DrawMenuBar();
 
+	dlog("main: loading settings");
 	if (settings_load()) {
+		dlog("main: settings loaded, server %s port %u", settings.server, settings.port);
 		/* auto-connect unless cmd is held down */
 		GetNextEvent(everyEvent, &event);
 		if (event.modifiers & cmdKey)
