@@ -1762,6 +1762,8 @@ TrackMouseDownInControl(ControlHandle control, short part)
 	HUnlock(track_control_te);
 }
 
+void (*modal_idle_hook)(void) = NULL;
+
 pascal bool
 ModalDialogFilter(DialogPtr dlg, EventRecord *event, short *hit)
 {
@@ -1773,10 +1775,10 @@ ModalDialogFilter(DialogPtr dlg, EventRecord *event, short *hit)
 	
 	switch (event->what) {
 	case nullEvent:
-		/*
-		 * TODO: support passing this through to a function the caller
-		 * can specify to do something while we're staying modal
-		 */
+		/* MacIRC: keep the connections going while a dialog is open
+		   (otherwise servers drop us for not answering their pings) */
+		if (modal_idle_hook)
+			modal_idle_hook();
 		break;
 	case updateEvt:
 		GetDItem(dlg, ok, &itype, &ihandle, &irect);

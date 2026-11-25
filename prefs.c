@@ -401,6 +401,8 @@ prefs_filter(DialogPtr d, EventRecord *e, short *hit)
 	char k;
 	Point p;
 
+	if (e->what == nullEvent && modal_idle_hook)
+		modal_idle_hook();	/* keep the connections going */
 	if (e->what == keyDown || e->what == autoKey) {
 		k = e->message & charCodeMask;
 		if (k == '\r' || k == 3) {
@@ -951,6 +953,7 @@ struct server_entry *
 connect_dialog(void)
 {
 	UserItemUPP draw = NewUserItemUPP(draw_connect_item);
+	ModalFilterUPP connect_filter = NewModalFilterUPP(ModalDialogFilter);
 	DialogPtr d;
 	short hit, type, i;
 	Handle h;
@@ -975,7 +978,7 @@ connect_dialog(void)
 	for (;;) {
 		HiliteControl((ControlHandle)item_handle(d, CI_OK),
 		  settings.nservers > 0 ? 0 : 255);
-		ModalDialog(NULL, &hit);
+		ModalDialog(connect_filter, &hit);
 		if (hit == CI_CANCEL)
 			break;
 		if (hit == CI_OK && settings.nservers > 0) {
@@ -1015,6 +1018,7 @@ connect_dialog(void)
 	}
 	DisposeDialog(d);
 	DisposeUserItemUPP(draw);
+	DisposeModalFilterUPP(connect_filter);
 	SetPort(old);
 	return chosen;
 }

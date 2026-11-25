@@ -204,6 +204,8 @@ void UpdateScrollbarForTE(GrafPtr win, ControlHandle scroller, TEHandle te,
   bool reset);
 void SetTrackControlTE(TEHandle te);
 pascal void TrackMouseDownInControl(ControlHandle control, short part);
+/* MacIRC: called while a dialog is open (null events) */
+extern void (*modal_idle_hook)(void);
 pascal bool ModalDialogFilter(DialogPtr dlg, EventRecord *event,
   short *hit);
 void PasswordDialogFieldFilterSetup(short ditl_id, char *storage,

@@ -44,6 +44,7 @@ void update_menu(void);
 void handle_exit(void);
 bool handle_menu(long menu_id);
 void show_connect_dialog(void);
+void network_idle(void);
 void do_connect(struct server_entry *s);
 void macirc_about(void);
 
@@ -111,6 +112,7 @@ main(void)
 	   asks for mouse movement the first time) */
 	macentropy_init();
 	sounds_init();		/* the Sounds folder next to MacIRC */
+	modal_idle_hook = network_idle;
 	dlog("main: loading settings");
 	if (settings_load()) {
 		dlog("main: settings loaded");
@@ -249,6 +251,29 @@ main(void)
 }
 
 /* File > Connect: choose a saved server */
+/* MacIRC: services every connection (reading, answering the server's
+   pings); used while a dialog is open */
+void
+network_idle(void)
+{
+	static bool busy = false;
+	struct irc_connection *conn, *next;
+	GrafPtr old;
+
+	if (busy)
+		return;
+	busy = true;
+	GetPort(&old);
+	for (conn = SLIST_FIRST(&irc_connections_list); conn; conn = next) {
+		next = SLIST_NEXT(conn, list);
+		if (conn->state >= IRC_STATE_UNREGISTERED &&
+		    conn->state != IRC_STATE_DEAD)
+			irc_process(conn);
+	}
+	SetPort(old);
+	busy = false;
+}
+
 void
 show_connect_dialog(void)
 {
