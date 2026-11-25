@@ -122,17 +122,18 @@ resource 'DITL' (130, "ABOUT_DITL") { {
 
 /* Settings (Pushover), as in Wallops */
 resource 'DLOG' (129, "SETTINGS_DLOG") {
-    { 106, 14, 222, 474 }, noGrowDocProc, invisible, goAway, 0, 131,
+    { 106, 14, 250, 474 }, noGrowDocProc, invisible, goAway, 0, 131,
     "Settings", alertPositionMainScreen
 };
 resource 'DITL' (131, "SETTINGS_DITL") { {
-    { 90, 191, 110, 265 }, Button { enabled, "Save" };
+    { 118, 191, 138, 265 }, Button { enabled, "Save" };
     { 10, 190, 26, 446 },  EditText { enabled, "" };
     { 35, 190, 51, 446 },  EditText { enabled, "" };
     { 60, 190, 76, 446 },  EditText { enabled, "" };
     { 10, 10, 26, 159 },   StaticText { disabled, "Pushover API Token:" };
     { 35, 10, 52, 150 },   StaticText { disabled, "Pushover User Key:" };
-    { 60, 10, 77, 178 },   StaticText { disabled, "Other Pushover Options:" }
+    { 60, 10, 77, 178 },   StaticText { disabled, "Other Pushover Options:" };
+    { 88, 188, 106, 446 }, CheckBox { enabled, "Open channels in tabs" }
 } };
 
 /* certificate questions (irc.c). 300: a new server, Yes is the default.

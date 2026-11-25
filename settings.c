@@ -107,6 +107,10 @@ struct setting settings_defs[] = {
 		"",					SETTINGS_PUSHOVER_OPTS_ID,
 		offsetof(struct settings, pushover_options),
 		member_size(struct settings, pushover_options) },
+	{ "Channels in tabs",	SETTING_BOOL,		0, 0, 1,
+		"0",				SETTINGS_USE_TABS_ID,
+		offsetof(struct settings, use_tabs),
+		member_size(struct settings, use_tabs) },
 };
 
 void settings_find_prefs_folder(short *vrefnum, long *dirid);

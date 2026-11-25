@@ -46,6 +46,7 @@
 #define SETTINGS_PUSHOVER_API_ID 2
 #define SETTINGS_PUSHOVER_USER_ID 3
 #define SETTINGS_PUSHOVER_OPTS_ID 4
+#define SETTINGS_USE_TABS_ID	8
 
 struct settings {
 	short version;
@@ -63,6 +64,7 @@ struct settings {
 	char pushover_user_key[32];
 	char pushover_options[256];
 	unsigned char tls;		/* MacIRC (version 2): a secure connection */
+	unsigned char use_tabs;	/* MacIRC (version 2): channels in tabs, not windows */
 };
 
 extern struct settings settings;

@@ -1118,8 +1118,11 @@ irc_process_server(struct irc_connection *conn)
 			chatter_printf(conn->chatter, conn, msg.arg[0],
 		  	  "$B***$0 Topic for $B%s$0 changed by $B%s$0:$/ %s",
 			  msg.arg[0], user->nick, msg.msg);
-			if ((channel = irc_find_channel(conn, msg.arg[0])))
+			if ((channel = irc_find_channel(conn, msg.arg[0]))) {
 				strlcpy(channel->topic, msg.msg, sizeof(channel->topic));
+				if (channel->chatter)       /* MacIRC: the topic strip */
+					channel->chatter->need_tab_bar_redraw = true;
+			}
 			return true;
 		}
 		if (strcmp(msg.cmd, "INVITE") == 0) {
@@ -1276,8 +1279,11 @@ irc_process_server(struct irc_connection *conn)
 		chatter_printf(conn->chatter, conn, msg.arg[1],
 		  "$B***$0 Topic for $B%s$0:$/ %s",
 		  msg.arg[1], msg.msg);
-		if ((channel = irc_find_channel(conn, msg.arg[1])))
+		if ((channel = irc_find_channel(conn, msg.arg[1]))) {
 			strlcpy(channel->topic, msg.msg, sizeof(channel->topic));
+			if (channel->chatter)       /* MacIRC: the topic strip */
+				channel->chatter->need_tab_bar_redraw = true;
+		}
 		return true;
 	case 333: {
 		/* TOPIC creator */
@@ -1837,9 +1843,12 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		return;
 	}
 	if (strcasecmp(arg0, "close") == 0) {
-		if (conn->chatter->current_tab->query_nick[0] ||
-		  conn->chatter->current_tab->channel)
-			chatter_close_tab(conn->chatter, conn->chatter->current_tab);
+		/* MacIRC: the tab (or window) this was typed in */
+		struct chatter_tab *ctab = (channel || query_nick) ?
+		  chatter_find_tab(conn->chatter, conn,
+		  channel ? channel->name : query_nick) : NULL;
+		if (ctab != NULL)
+			chatter_close_tab(ctab->chatter, ctab);
 		else
 			chatter_printf(conn->chatter, conn, NULL,
 			  "cannot close server tab, use /disconnect",
@@ -2014,7 +2023,13 @@ irc_create_channel(struct irc_connection *conn, char *channame)
 	channel->connection = conn;
 	strlcpy(channel->name, channame, sizeof(channel->name));
 	channel->chatter = conn->chatter;
-	chatter_add_tab(channel->chatter, NULL, conn, channel, NULL);
+	{
+		/* MacIRC: in windows mode the channel gets its own window */
+		struct chatter_tab *tab = chatter_add_tab(conn->chatter, NULL,
+		  conn, channel, NULL);
+		if (tab != NULL)
+			channel->chatter = tab->chatter;
+	}
 
 	irc_printf(conn, "MODE %s\r\n", channel->name);
 

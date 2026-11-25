@@ -122,13 +122,28 @@ focusable_close(struct focusable *focusable)
 	} else
 		DisposeWindow(focusable->win);
 	
+	focusable_remove(focusable);
+	return true;
+}
+
+/* MacIRC: takes focusable out of the list (closing its window is the
+   caller's job); the next visible one comes to the front */
+void
+focusable_remove(struct focusable *focusable)
+{
+	short n;
+	bool found = false;
+
 	for (n = 0; n < nfocusables; n++) {
 		if (focusables[n] == focusable) {
 			for (; n < nfocusables - 1; n++)
 				focusables[n] = focusables[n + 1];
+			found = true;
 			break;
 		}
 	}
+	if (!found)
+		return;
 
 	nfocusables--;
 	if (nfocusables)
@@ -138,8 +153,6 @@ focusable_close(struct focusable *focusable)
 	
 	if (nfocusables && focusables[0]->visible)
 		focusable_show(focusables[0]);
-
-	return true;
 }
 
 void

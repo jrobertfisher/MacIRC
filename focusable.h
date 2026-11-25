@@ -47,6 +47,7 @@ struct focusable * focusable_focused(void);
 void focusable_add(struct focusable *focusable);
 bool focusable_show(struct focusable *focusable);
 bool focusable_close(struct focusable *focusable);
+void focusable_remove(struct focusable *focusable);
 void focusable_hide(struct focusable *focusable);
 bool focusables_quit(void);
 

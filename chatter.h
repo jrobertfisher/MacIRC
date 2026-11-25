@@ -73,8 +73,11 @@
 #define IGNORE_QUITS			(1 << 2)
 #define IGNORE_NICKS			(1 << 3)
 
+struct chatter;
+
 struct chatter_tab {
 	SLIST_ENTRY(chatter_tab) list;
+	struct chatter *chatter;	/* MacIRC: the window this tab is in */
 	struct irc_connection *conn;
 	struct irc_channel *channel;
 	char query_nick[member_size(struct irc_user, nick)];
@@ -88,6 +91,9 @@ struct chatter_tab {
 SLIST_HEAD(chatter_tabs_head, chatter_tab);
 
 struct chatter {
+	SLIST_ENTRY(chatter) list;	/* MacIRC: all chat windows */
+	bool child;			/* MacIRC: a channel or private chat window */
+	bool closing;			/* MacIRC: its close box is closing it */
 	struct focusable *focusable;
 	WindowPtr win;
 	BitMap shadow;
@@ -103,6 +109,9 @@ struct chatter {
 	struct chatter_tabs_head tabs_list;
 	struct chatter_tab *current_tab;
 };
+
+SLIST_HEAD(chatters_head, chatter);
+extern struct chatters_head chatters_list;
 
 extern MenuHandle apple_menu, file_menu, edit_menu, view_menu, ignore_menu,
   window_menu;

@@ -35,6 +35,8 @@ static Rect zerorect = { 0, 0, 0, 0 };
 static BitMap shadow_cur_bits;
 
 void chatter_layout(struct chatter *chatter, bool init, Rect *init_bounds);
+void chatter_update_titlebar(struct chatter *chatter);
+static void chatter_dispose_window(struct chatter *chatter, bool from_close);
 void chatter_draw_tab_bar(struct chatter *chatter);
 void chatter_layout_tab(struct chatter *chatter, struct chatter_tab *tab,
   Rect *win_bounds, bool init);
@@ -58,17 +60,20 @@ void chatter_use_shadow(struct chatter *chatter);
 void chatter_reveal_shadow(struct chatter *chatter);
 bool chatter_tab_complete(struct chatter *chatter);
 
-struct chatter *
-chatter_init(const char *server, const unsigned short port,
-  const char *password, const char *nick, const char *ident,
-  const char *realname, bool hide_motd, const char *channel, bool tls)
+struct chatters_head chatters_list = SLIST_HEAD_INITIALIZER(chatters_list);
+
+/* MacIRC: a new chat window. A console (child false) starts with the
+   connection's tab; a channel or private chat window (child true) starts
+   empty, and chatter_add_tab puts its one tab in it. */
+static struct chatter *
+chatter_new_window(bool child)
 {
 	struct focusable *focusable;
 	struct chatter *chatter;
-	struct chatter_tab *tab;
 	char title[64];
 	Rect bounds = { 0 };
 	short padding = 20, width, height;
+	static short cascade = 0;
 
 	GetIndPattern(&tab_bar_pattern, sysPatListID, 23);
 	
@@ -76,6 +81,7 @@ chatter_init(const char *server, const unsigned short port,
 	if (chatter == NULL)
 		return NULL;
 	SLIST_INIT(&chatter->tabs_list);
+	chatter->child = child;
 
 	focusable = xmalloczero(sizeof(struct focusable));
 	if (focusable == NULL) {
@@ -90,6 +96,15 @@ chatter_init(const char *server, const unsigned short port,
 	  padding - (GetMBarHeight() * 2);
 	height = MIN(height, 350);
 	center_in_screen(width, height, true, &bounds);
+	if (child) {
+		/* each new channel window a little down and right of the last */
+		cascade = (cascade + 1) % 6;
+		OffsetRect(&bounds, cascade * 20 - 40, cascade * 20 - 40);
+		if (bounds.top < GetMBarHeight() + 20)
+			OffsetRect(&bounds, 0, GetMBarHeight() + 20 - bounds.top);
+		if (bounds.left < 4)
+			OffsetRect(&bounds, 4 - bounds.left, 0);
+	}
 
 	width = screenBits.bounds.right - screenBits.bounds.left;
 	height = screenBits.bounds.bottom - screenBits.bounds.top;
@@ -145,6 +160,24 @@ chatter_init(const char *server, const unsigned short port,
 	CtoPstr(title);
 	InsMenuItem(window_menu, title, WINDOW_MENU_N_ID + focusable->id);
 	  
+	SLIST_APPEND(&chatters_list, chatter, chatter, list);
+	return chatter;
+}
+
+struct chatter *
+chatter_init(const char *server, const unsigned short port,
+  const char *password, const char *nick, const char *ident,
+  const char *realname, bool hide_motd, const char *channel, bool tls)
+{
+	struct chatter *chatter;
+	struct chatter_tab *tab;
+	Rect bounds;
+
+	chatter = chatter_new_window(false);
+	if (chatter == NULL)
+		return NULL;
+	bounds = chatter->win->portRect;
+
 	dlog("chatter_init: window menu done");
 	chatter_printf(chatter, NULL, NULL,
 	  "$B***$0 Welcome to %s %s",
@@ -222,7 +255,8 @@ chatter_layout(struct chatter *chatter, bool init, Rect *win_bounds)
 	}
 
 	if (init) {
-		chatter_add_tab(chatter, win_bounds, NULL, NULL, NULL);
+		if (!chatter->child)
+			chatter_add_tab(chatter, win_bounds, NULL, NULL, NULL);
 	} else {
 		SLIST_FOREACH(tab, &chatter->tabs_list, list) {
 			chatter_layout_tab(chatter, tab, win_bounds, false);
@@ -244,12 +278,35 @@ chatter_add_tab(struct chatter *chatter, Rect *win_bounds,
 	if (channel && query_nick)
 		panic("chatter_add_tab called for both channel and query");
 
+	/* MacIRC: in windows mode (the default), a channel or private chat
+	   gets a window of its own; if it has one already, bring it forward */
+	if (conn && !settings.use_tabs && (channel || query_nick) &&
+	  !chatter->child) {
+		struct chatter *w;
+		tab = chatter_find_tab(chatter, conn,
+		  channel ? channel->name : query_nick);
+		if (tab) {
+			focusable_show(tab->chatter->focusable);
+			SelectWindow(tab->chatter->win);
+			return tab;
+		}
+		w = chatter_new_window(true);
+		if (w == NULL)
+			return NULL;
+		tab = chatter_add_tab(w, NULL, conn, channel, query_nick);
+		chatter_update_titlebar(w);
+		chatter_draw_tab_bar(w);
+		focusable_show(w->focusable);
+		SelectWindow(w->win);
+		return tab;
+	}
+
 	if (conn)
 		chatter_use_shadow(chatter);
 
 	if (conn && (tab = chatter_find_tab(chatter, conn,
 	  channel ? channel->name : query_nick))) {
-		chatter_focus_tab(chatter, tab);
+		chatter_focus_tab(tab->chatter, tab);
 		chatter_reveal_shadow(chatter);
 		return tab;
 	}
@@ -262,6 +319,7 @@ chatter_add_tab(struct chatter *chatter, Rect *win_bounds,
 		panic("Out of memory for new tab");
 	SLIST_APPEND(&chatter->tabs_list, tab, chatter_tab, list);
 	chatter->ntabs++;
+	tab->chatter = chatter;
 	tab->conn = conn;
 	tab->channel = channel;
 	if (query_nick)
@@ -483,6 +541,17 @@ chatter_close(struct focusable *focusable)
 	struct chatter_tab *tab;
 	struct irc_connection *conn, *tconn;
 	bool connected = false;
+
+	if (chatter->child) {
+		/* MacIRC: closing a channel window leaves the channel; closing a
+		   private chat window just closes it */
+		chatter->closing = true;
+		tab = SLIST_FIRST(&chatter->tabs_list);
+		if (tab)
+			chatter_close_tab(chatter, tab);
+		chatter_dispose_window(chatter, true);
+		return true;
+	}
 	
 	SLIST_FOREACH(tab, &chatter->tabs_list, list) {
 		if (tab->conn && tab->conn->state == IRC_STATE_CONNECTED) {
@@ -498,6 +567,20 @@ chatter_close(struct focusable *focusable)
 
 	DelMenuItem(window_menu, WINDOW_MENU_N_ID + focusable->id);
 
+	/* MacIRC: this connection's private chat windows close with it (its
+	   channel windows close as its channels are freed, below) */
+	{
+		struct chatter *w, *tw;
+		SLIST_FOREACH_SAFE(w, &chatters_list, list, tw) {
+			if (!w->child || w == chatter)
+				continue;
+			tab = SLIST_FIRST(&w->tabs_list);
+			if (tab && tab->conn && tab->conn->chatter == chatter &&
+			  tab->channel == NULL)
+				chatter_dispose_window(w, false);
+		}
+	}
+
 	SLIST_FOREACH_SAFE(conn, &irc_connections_list, list, tconn) {
 		if (conn->chatter == chatter) {
 			irc_close_connection(conn);
@@ -509,9 +592,40 @@ chatter_close(struct focusable *focusable)
 	if (chatter->shadow.baseAddr)
 		xfree(&chatter->shadow.baseAddr);
 	
+	SLIST_REMOVE(&chatters_list, chatter, chatter, list);
 	DisposeWindow(focusable->win);
 	
 	return true;
+}
+
+/* MacIRC: closes a channel or private chat window: its tab (if any is
+   left), its menu item, its parts, the window. from_close: called from its
+   close box, where focusable_close takes it out of the list afterwards. */
+static void
+chatter_dispose_window(struct chatter *chatter, bool from_close)
+{
+	struct focusable *focusable = chatter->focusable;
+	struct chatter_tab *tab;
+
+	while ((tab = SLIST_FIRST(&chatter->tabs_list)) != NULL) {
+		if (tab->nick_list)
+			LDispose(tab->nick_list);
+		TEDispose(tab->messages_te);
+		SLIST_REMOVE(&chatter->tabs_list, tab, chatter_tab, list);
+		xfree(&tab);
+	}
+	DelMenuItem(window_menu, WINDOW_MENU_N_ID + focusable->id);
+	SLIST_REMOVE(&chatters_list, chatter, chatter, list);
+	if (chatter->input_te)
+		TEDispose(chatter->input_te);
+	if (chatter->shadow.baseAddr)
+		xfree(&chatter->shadow.baseAddr);
+	DisposeWindow(chatter->win);
+	xfree(&chatter);
+	if (!from_close) {
+		focusable_remove(focusable);
+		xfree(&focusable);
+	}
 }
 
 bool
@@ -532,7 +646,15 @@ chatter_update_titlebar(struct chatter *chatter)
 	char title[64], menu_title[64];
 	struct chatter_tab *tab = chatter->current_tab;
 	
-	if (!tab->conn || tab->conn->state <= IRC_STATE_DISCONNECTED) {
+	if (tab == NULL)
+		return;
+	if (chatter->child && tab->conn) {
+		/* MacIRC: "#channel: server", "nick: server" */
+		snprintf(title, sizeof(title), "%s: %s",
+		  tab->channel ? tab->channel->name : tab->query_nick,
+		  tab->conn->hostname);
+		strlcpy(menu_title, title, sizeof(menu_title));
+	} else if (!tab->conn || tab->conn->state <= IRC_STATE_DISCONNECTED) {
 		snprintf(title, sizeof(title), "%s: Disconnected", PROGRAM_NAME);
 		strlcpy(menu_title, "Disconnected", sizeof(menu_title));
 	} else {
@@ -569,7 +691,9 @@ chatter_idle(struct focusable *focusable, EventRecord *event)
 		
 		was_state = tab->conn->state;
 		
-		irc_process(tab->conn);
+		/* MacIRC: the connection is polled from its console only */
+		if (!chatter->child)
+			irc_process(tab->conn);
 		
 		if (tab->conn->state != was_state)
 			redraw = true;
@@ -676,7 +800,7 @@ chatter_draw_tab_bar(struct chatter *chatter)
 	tab_offset = 5;
 	tab_width = (chatter->win->portRect.right -
 	  chatter->win->portRect.left - tab_offset - tab_offset) /
-	  chatter->ntabs;
+	  (chatter->ntabs > 0 ? chatter->ntabs : 1);
 	if (tab_width > MAX_TAB_WIDTH)
 		tab_width = MAX_TAB_WIDTH;
 
@@ -686,6 +810,42 @@ chatter_draw_tab_bar(struct chatter *chatter)
 	r.bottom = (*(chatter->input_te))->viewRect.top;
 	r.top = r.bottom - TAB_BAR_HEIGHT;
 	HUnlock(chatter->input_te);
+
+	if (chatter->child) {
+		/* MacIRC: a channel window shows its topic here (a private chat
+		   window, who it's with) instead of tabs */
+		char topic[420];
+		struct chatter_tab *t = SLIST_FIRST(&chatter->tabs_list);
+		short tlen;
+
+		if (t && t->channel)
+			snprintf(topic, sizeof(topic), "Topic: %s",
+			  t->channel->topic[0] ? t->channel->topic : "(none)");
+		else if (t)
+			snprintf(topic, sizeof(topic), "Private chat with %s",
+			  t->query_nick);
+		else
+			topic[0] = '\0';
+		r.left--;
+		r.right++;
+		EraseRect(&r);
+		FrameRect(&r);
+		r.left++;
+		r.right--;
+		GetClip(clip = NewRgn());
+		r2 = r;
+		InsetRect(&r2, 4, 1);
+		ClipRect(&r2);
+		tlen = strlen(topic);
+		MoveTo(r2.left, r2.bottom - 3);
+		DrawText(topic, 0, tlen);
+		SetClip(clip);
+		DisposeRgn(clip);
+		TextFont(applFont);
+		TextSize(CHATTER_FONT_SIZE);
+		return;
+	}
+
 	FillRect(&r, &tab_bar_pattern);
 	
 	r.left--;
@@ -1152,10 +1312,9 @@ chatter_key_down(struct focusable *focusable, EventRecord *event)
 }
 
 struct chatter_tab *
-chatter_find_tab(struct chatter *chatter, struct irc_connection *conn,
+chatter_find_tab_in(struct chatter *chatter, struct irc_connection *conn,
   char *dest_tab)
 {
-	short n;
 	struct chatter_tab *tab;
 	
 	SLIST_FOREACH(tab, &chatter->tabs_list, list) {
@@ -1175,6 +1334,24 @@ chatter_find_tab(struct chatter *chatter, struct irc_connection *conn,
 		}
 	}
 	
+	return NULL;
+}
+
+/* MacIRC: the tab for conn and dest_tab (a channel, a nick, or NULL for the
+   connection's own tab): in chatter first, then in any window */
+struct chatter_tab *
+chatter_find_tab(struct chatter *chatter, struct irc_connection *conn,
+  char *dest_tab)
+{
+	struct chatter_tab *tab;
+	struct chatter *w;
+
+	if (chatter && (tab = chatter_find_tab_in(chatter, conn, dest_tab)))
+		return tab;
+	SLIST_FOREACH(w, &chatters_list, list) {
+		if (w != chatter && (tab = chatter_find_tab_in(w, conn, dest_tab)))
+			return tab;
+	}
 	return NULL;
 }
 
@@ -1205,6 +1382,7 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 		if (tab == NULL)
 			panic("chatter_printf: no tab for %s", dest_tab);
 	}
+	chatter = tab->chatter;		/* MacIRC: the tab's own window */
 	
 	had_activity = tab->have_activity;
 	
@@ -1458,6 +1636,15 @@ chatter_close_tab(struct chatter *chatter, struct chatter_tab *tab)
 	
 	if (channel)
 		irc_part_channel(conn, channel);
+
+	if (chatter->child && chatter->ntabs == 0) {
+		/* MacIRC: its window goes with it (unless its close box is
+		   already closing it) */
+		chatter_reveal_shadow(chatter);
+		if (!chatter->closing)
+			chatter_dispose_window(chatter, false);
+		return;
+	}
 	
 	if (next_tab == NULL) {
 		chatter_draw_tab_bar(chatter);
