@@ -172,7 +172,8 @@ chatter_wait_type(struct focusable *focusable)
 	short n;
 	
 	SLIST_FOREACH(conn, &irc_connections_list, list) {
-		if (conn->ibuflen)
+		/* MacIRC: keep the TLS handshake moving */
+		if (conn->ibuflen || conn->state == IRC_STATE_TLS_HANDSHAKE)
 			return WAIT_TYPE_URGENT;
 	}
 	

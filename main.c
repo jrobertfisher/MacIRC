@@ -23,6 +23,7 @@
 #include "tcp.h"
 #include "util.h"
 #include "debuglog.h"
+#include "macentropy.h"
 
 NMRec notification = { 0 };
 struct settings settings;
@@ -101,6 +102,9 @@ main(void)
 #endif
 	DrawMenuBar();
 
+	/* MacIRC: randomness for TLS (sound input, clock jitter, a seed file;
+	   asks for mouse movement the first time) */
+	macentropy_init();
 	dlog("main: loading settings");
 	if (settings_load()) {
 		dlog("main: settings loaded, server %s port %u", settings.server, settings.port);
@@ -491,6 +495,7 @@ update_menu(void)
 void
 handle_exit(void)
 {
+	macentropy_save_seed();      /* MacIRC: keep randomness for next time */
 	focusables_quit();
 	
 	while (!SLIST_EMPTY(&irc_connections_list))

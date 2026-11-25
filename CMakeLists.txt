@@ -7,12 +7,34 @@ if(MACIRC_DEBUG)
     add_compile_definitions(MACIRC_DEBUG)
 endif()
 
+# mbedTLS (MacShell's fork) with MacIRC's settings, in 68020 code: TLS needs
+# 32-bit multiply, and MacIRC checks for a 68020 before using it
+add_compile_definitions("MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/macirc_mbedtls_config.h\"")
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(UNSAFE_BUILD ON CACHE BOOL "" FORCE)
+add_subdirectory(mbedtls)
+foreach(lib mbedcrypto mbedx509 mbedtls)
+    target_compile_options(${lib} PRIVATE -mcpu=68020 -O2 -ffunction-sections)
+endforeach()
+# classic Mac OS has no POSIX directories: a stand-in <dirent.h>
+target_include_directories(mbedx509 BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/compat)
+
 add_application(MacIRC
     main.c chatter.c focusable.c http.c irc.c settings.c tcp.c utf8.c util.c
     strnatcmp.c resolve.c mpwstubs.c debuglog.c
+    tls.c pin.c macentropy.c
     wallops.r macirc.r
     CREATOR MIRC
 )
-set_target_properties(MacIRC PROPERTIES COMPILE_OPTIONS "-ffunction-sections;-Os;-Wno-incompatible-pointer-types;-Wno-int-conversion;-include;${CMAKE_CURRENT_SOURCE_DIR}/macheaders.h")
-target_link_libraries(MacIRC OpenTransportApp OpenTransport OpenTptInet)
+# THINK C included the whole Toolbox in every file; macheaders.h does the
+# same. Wallops' code is as THINK C allowed: relax two newer GCC checks.
+set_source_files_properties(main.c chatter.c focusable.c http.c irc.c settings.c tcp.c utf8.c util.c
+    strnatcmp.c resolve.c mpwstubs.c debuglog.c pin.c
+    PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/macheaders.h;-Wno-incompatible-pointer-types;-Wno-int-conversion")
+# tls.c and macentropy.c call mbedTLS (68020 code)
+set_source_files_properties(tls.c macentropy.c PROPERTIES COMPILE_OPTIONS "-mcpu=68020")
+target_compile_options(MacIRC PRIVATE -ffunction-sections -Os)
+target_link_libraries(MacIRC mbedtls mbedx509 mbedcrypto OpenTransportApp OpenTransport OpenTptInet)
 set_target_properties(MacIRC PROPERTIES LINK_FLAGS "-Wl,-gc-sections")

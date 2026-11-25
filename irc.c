@@ -22,6 +22,7 @@
 #include "irc.h"
 #include "settings.h"
 #include "debuglog.h"
+#include "pin.h"
 
 short irc_recv(struct irc_connection *conn);
 size_t irc_send(struct irc_connection *conn, char *line, size_t size);
@@ -55,6 +56,234 @@ void irc_do_mode_to_users(struct irc_connection *conn, char *channel_name,
 
 struct irc_connections_head irc_connections_list =
   SLIST_HEAD_INITIALIZER(irc_connections_list);
+
+/* ------------------------------------------------------------------ */
+/* MacIRC: TLS (port 6697) over MacTCP                                */
+/* ------------------------------------------------------------------ */
+
+#define IRC_TLS_PORT		6697
+#define KNOWN_SERVERS_FILE	"\pMacIRC Known Servers"
+
+/* tls.c's send function: MacTCP, synchronously (TLS records are small) */
+static int
+irc_tls_send(void *ctx, const unsigned char *buf, size_t len)
+{
+	struct irc_connection *conn = (struct irc_connection *)ctx;
+	wdsEntry wds[2];
+	TCPiopb pb;
+
+	if (len > 8192)
+		len = 8192;
+	memset(&wds, 0, sizeof(wds));
+	wds[0].ptr = (Ptr)buf;
+	wds[0].length = len;
+	if (_TCPSend(&pb, conn->stream, wds, NULL, NULL, false) != noErr)
+		return MBEDTLS_ERR_NET_SEND_FAILED;
+	return (int)len;
+}
+
+/* tls.c's receive function: whatever MacTCP has, without waiting */
+static int
+irc_tls_recv(void *ctx, unsigned char *buf, size_t len)
+{
+	struct irc_connection *conn = (struct irc_connection *)ctx;
+	TCPiopb pb;
+	unsigned short rlen;
+
+	if (_TCPStatus(&pb, conn->stream, &conn->status_pb, NULL, NULL,
+	  false) != noErr)
+		return MBEDTLS_ERR_NET_RECV_FAILED;
+	if (conn->status_pb.amtUnreadData == 0) {
+		if (conn->status_pb.connectionState != ConnectionStateEstablished)
+			return MBEDTLS_ERR_SSL_CONN_EOF;
+		return MBEDTLS_ERR_SSL_WANT_READ;
+	}
+	rlen = conn->status_pb.amtUnreadData;
+	if (rlen > len)
+		rlen = len;
+	if (_TCPRcv(&pb, conn->stream, (Ptr)buf, &rlen, NULL, NULL,
+	  false) != noErr)
+		return MBEDTLS_ERR_NET_RECV_FAILED;
+	return rlen;
+}
+
+static void
+irc_tls_idle(void)
+{
+	SystemTask();
+}
+
+/* TLS needs 32-bit multiply (68020 or later, or a Power Mac) */
+static bool
+irc_tls_cpu_ok(void)
+{
+	long cpu;
+
+	if (Gestalt(gestaltProcessorType, &cpu) != noErr)
+		return true;    /* no Gestalt: assume a Power Mac's emulator */
+	return cpu != gestalt68000 && cpu != gestalt68010;
+}
+
+/* the known-servers list: read it into a C string (NULL if none) */
+static char *
+irc_pins_load(void)
+{
+	short vref, ref;
+	long dir, len;
+	FSSpec spec;
+	char *text;
+
+	GetSystemSubfolder(kPreferencesFolderType, true, &vref, &dir);
+	if (FSMakeFSSpec(vref, dir, KNOWN_SERVERS_FILE, &spec) != noErr)
+		return NULL;
+	if (FSpOpenDF(&spec, fsRdPerm, &ref) != noErr)
+		return NULL;
+	GetEOF(ref, &len);
+	if (len > 32768)
+		len = 32768;
+	text = xmalloc(len + 1);
+	if (text != NULL) {
+		FSRead(ref, &len, text);
+		text[len] = '\0';
+	}
+	FSClose(ref);
+	return text;
+}
+
+static void
+irc_pins_save(const char *text)
+{
+	short vref, ref;
+	long dir, len = strlen(text);
+	FSSpec spec;
+	OSErr err;
+
+	GetSystemSubfolder(kPreferencesFolderType, true, &vref, &dir);
+	err = FSMakeFSSpec(vref, dir, KNOWN_SERVERS_FILE, &spec);
+	if (err == fnfErr)
+		FSpCreate(&spec, 'ttxt', 'TEXT', smSystemScript);
+	if (FSpOpenDF(&spec, fsRdWrPerm, &ref) != noErr)
+		return;
+	SetEOF(ref, 0);
+	FSWrite(ref, &len, text);
+	FSClose(ref);
+}
+
+/* a certificate question in MacIRC's own, larger alert; true for "yes" */
+static bool
+irc_tls_ask(bool changed, const char *text)
+{
+	Str255 msg;
+	size_t len = strlen(text);
+	short hit;
+
+	if (len > 255)
+		len = 255;
+	msg[0] = len;
+	memcpy(msg + 1, text, len);
+	ParamText(msg, "\p", "\p", "\p");
+	if (changed) {
+		hit = CautionAlert(301, NULL);
+		return hit == 2;        /* "Connect Anyway" */
+	}
+	hit = NoteAlert(300, NULL);
+	return hit == 1;                /* "Yes" */
+}
+
+/* the handshake is done: check the certificate against the known servers */
+static bool
+irc_tls_check_pin(struct irc_connection *conn)
+{
+	unsigned char fp[32];
+	char hex[65], old_hex[65], issuer[160], old_issuer[160];
+	char *pins, *npins;
+	short result;
+	bool ok = true;
+
+	if (tls_fingerprint(conn->tls, fp) != 0) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!* The server sent no certificate$0");
+		return false;
+	}
+	pin_hex(fp, hex);
+	tls_issuer(conn->tls, issuer, sizeof(issuer));
+	pins = irc_pins_load();
+	result = pin_check(pins, conn->hostname, conn->port, hex, old_hex,
+	  sizeof(old_hex), old_issuer, sizeof(old_issuer));
+
+	if (result == PIN_NEW) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 First connection to %s: certificate %.32s... issued "
+		  "by %s", conn->hostname, hex, issuer);
+		{
+			char q[256];
+			snprintf(q, sizeof(q), "First secure connection to %s.\r\r"
+			  "Certificate issued by %s. (Its fingerprint is in the "
+			  "window.)\r\rTrust this server from now on?",
+			  conn->hostname, issuer);
+			ok = irc_tls_ask(false, q);
+		}
+	} else if (result == PIN_CHANGED) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!* %s's certificate has changed!$0 Was %.32s... "
+		  "(issuer %s), now %.32s... (issuer %s)", conn->hostname,
+		  old_hex, old_issuer, hex, issuer);
+		{
+			char q[256];
+			snprintf(q, sizeof(q), "%s's certificate has CHANGED.\r\r"
+			  "Usually it was just renewed (issuer now %.60s, before "
+			  "%.60s), but it could be someone impersonating the "
+			  "server. Connect anyway?", conn->hostname, issuer,
+			  old_issuer);
+			ok = irc_tls_ask(true, q);
+		}
+	}
+
+	if (ok && result != PIN_MATCH) {
+		npins = pin_set(pins, conn->hostname, conn->port, hex, issuer);
+		if (npins != NULL) {
+			irc_pins_save(npins);
+			free(npins);
+		}
+	}
+	if (pins != NULL)
+		xfree(&pins);
+	return ok;
+}
+
+/* called from irc_process while the handshake runs: a few steps at a time,
+   so the windows keep working */
+static void
+irc_tls_continue(struct irc_connection *conn)
+{
+	char err[120];
+	short i, r = 0;
+
+	for (i = 0; i < 4; i++) {
+		r = tls_step(conn->tls);
+		if (r != 0)
+			break;
+	}
+	if (r == 0)
+		return;
+	if (r < 0) {
+		tls_error_text(r, err, sizeof(err));
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!* TLS handshake failed: %s$0", err);
+		conn->state = IRC_STATE_DEAD;
+		return;
+	}
+	chatter_printf(conn->chatter, conn, NULL,
+	  "$B***$0 Secure connection: %s (%lu seconds)",
+	  tls_cipher(conn->tls), (TickCount() - conn->tls_start) / 60);
+	if (!irc_tls_check_pin(conn)) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!* Certificate not trusted; disconnected$0");
+		conn->state = IRC_STATE_DEAD;
+		return;
+	}
+	conn->state = IRC_STATE_UNREGISTERED;
+}
 
 struct irc_connection *
 irc_connect(struct chatter *chatter, const char *server,
@@ -142,6 +371,31 @@ irc_connect(struct chatter *chatter, const char *server,
 	  ip_str, conn->port);
 	
 	conn->state = IRC_STATE_UNREGISTERED;
+
+	if (conn->port == IRC_TLS_PORT) {
+		short r;
+		if (!irc_tls_cpu_ok()) {
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* Secure connections (port %d) need a 68020 or "
+			  "later$0", IRC_TLS_PORT);
+			conn->state = IRC_STATE_DEAD;
+			return conn;
+		}
+		conn->tls = xmalloczero(sizeof(struct irc_tls));
+		if (conn->tls == NULL ||
+		  (r = tls_begin(conn->tls, conn->hostname, TLS_KX_AUTO,
+		  irc_tls_send, irc_tls_recv, conn)) != 0) {
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* Couldn't start TLS$0");
+			conn->state = IRC_STATE_DEAD;
+			return conn;
+		}
+		conn->tls_start = TickCount();
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Starting a secure connection (%s key exchange)...",
+		  conn->tls->kx == TLS_KX_RSA ? "RSA" : "ECDHE");
+		conn->state = IRC_STATE_TLS_HANDSHAKE;
+	}
 	dlog("irc_connect: connected");
 
 	return conn;
@@ -158,6 +412,11 @@ irc_close_connection(struct irc_connection *conn)
 {
 	if (conn->state == IRC_STATE_CONNECTED)
 		irc_quit_with_message(conn, NULL);
+
+	if (conn->tls != NULL) {
+		tls_end(conn->tls, conn->state >= IRC_STATE_UNREGISTERED);
+		xfree(&conn->tls);
+	}
 
 	if (conn->stream) {
 		_TCPAbort(&conn->close_pb, conn->stream, NULL, NULL, false);
@@ -209,6 +468,9 @@ irc_process(struct irc_connection *conn)
 	case IRC_STATE_DEAD:
 		irc_close_connection(conn);
 		break;
+	case IRC_STATE_TLS_HANDSHAKE:
+		irc_tls_continue(conn);
+		break;
 	case IRC_STATE_UNREGISTERED:
 		irc_register(conn);
 		break;
@@ -226,6 +488,29 @@ irc_recv(struct irc_connection *conn)
 
 	if (conn->state < IRC_STATE_UNREGISTERED)
 		return 0;
+
+	if (conn->tls != NULL) {
+		/* MacIRC: decrypted bytes from TLS */
+		short got = 0, r;
+		while (conn->ibuflen < sizeof(conn->ibuf)) {
+			r = tls_read(conn->tls,
+			  (unsigned char *)conn->ibuf + conn->ibuflen,
+			  sizeof(conn->ibuf) - conn->ibuflen);
+			if (r == 0)
+				break;
+			if (r < 0) {
+				while (irc_process_server(conn))
+					SystemTask();
+				chatter_printf(conn->chatter, conn, NULL,
+				  "$B*!* Connection closed$0");
+				conn->state = IRC_STATE_DEAD;
+				return -1;
+			}
+			conn->ibuflen += r;
+			got += r;
+		}
+		return got;
+	}
 		
 	error = _TCPStatus(&conn->rcv_pb, conn->stream, &conn->status_pb, NULL,
 	  NULL, false);
@@ -277,6 +562,18 @@ irc_send(struct irc_connection *conn, char *line, size_t size)
 
 	if (conn->state < IRC_STATE_UNREGISTERED)
 		return 0;
+
+	if (conn->tls != NULL) {
+		/* MacIRC: encrypt and send through TLS */
+		if (tls_write(conn->tls, (unsigned char *)line, size,
+		  irc_tls_idle) < 0) {
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* Sending failed, disconnecting$0");
+			conn->state = IRC_STATE_DEAD;
+			return 0;
+		}
+		return size;
+	}
 
 	while (!IRC_CAN_SEND(conn))
 		SystemTask();

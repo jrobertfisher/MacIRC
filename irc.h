@@ -19,11 +19,13 @@
 
 #include "chatter.h"
 #include "tcp.h"
+#include "tls.h"
 #include "util.h"
 
 enum {
 	IRC_STATE_DISCONNECTED = 0,
 	IRC_STATE_DEAD,
+	IRC_STATE_TLS_HANDSHAKE,	/* MacIRC: TLS handshake in progress */
 	IRC_STATE_UNREGISTERED,
 	IRC_STATE_CONNECTED
 };
@@ -85,6 +87,8 @@ struct irc_connection {
 	char current_whois[member_size(struct irc_channel_nick, nick)];
 	bool did_autojoin;
 	bool hide_motd;
+	struct irc_tls *tls;		/* MacIRC: TLS session (port 6697), or NULL */
+	unsigned long tls_start;
 	struct irc_channels_head channels_list;
 	short nchannels;
 	TCPiopb rcv_pb, send_pb, close_pb;
