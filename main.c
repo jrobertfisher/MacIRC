@@ -98,7 +98,6 @@ main(void)
 	dlog("main: menus ready");
 	inputline_init();
 	userlist_init();
-	userlist_show(settings.show_userlist);
 #ifdef MALLOC_DEBUG
 	debug_menu = NewMenu(DEBUG_MENU_DUMP_ID, "\pDebug");
 	AppendMenu(debug_menu, "\pDump Allocations");
@@ -120,6 +119,8 @@ main(void)
 			do_connect();
 	} else
 		show_connect_dialog(true);
+	/* File > Settings' "Show the Users window", now that it's loaded */
+	userlist_show(settings.show_userlist);
 
 	for (;;) {
 		wait_type = WAIT_TYPE_BACKGROUND;
