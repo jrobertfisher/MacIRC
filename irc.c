@@ -1,0 +1,1856 @@
+/*
+ * Copyright (c) 2021-2022 joshua stein <jcs@jcs.org>
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+
+#include <ctype.h>
+#include <string.h>
+#include <stdarg.h>
+
+#include "chatter.h"
+#include "irc.h"
+#include "settings.h"
+
+short irc_recv(struct irc_connection *conn);
+size_t irc_send(struct irc_connection *conn, char *line, size_t size);
+size_t irc_printf(struct irc_connection *conn, const char *format, ...);
+char * irc_get_line(struct irc_connection *conn, size_t *retsize);
+struct irc_user * irc_parse_user(char *str);
+bool irc_can_send(struct irc_connection *conn);
+struct irc_channel * irc_find_channel(struct irc_connection *conn,
+  char *channame);
+void irc_register(struct irc_connection *conn);
+bool irc_process_server(struct irc_connection *conn);
+struct irc_channel * irc_create_channel(struct irc_connection *conn,
+  char *channame);
+void irc_quit_with_message(struct irc_connection *conn, char *str);
+void irc_dealloc_channel(struct irc_channel *channel);
+void irc_set_active_channel(struct irc_connection *conn, char *channame);
+void irc_buffer_names(struct irc_channel *channel, char *line);
+void irc_parse_buffered_names(struct irc_channel *channel);
+void irc_add_nick_to_channel(struct irc_channel *channel, char *nick,
+  short flags, short count_hint);
+void irc_remove_nick_from_channel(struct irc_channel *channel, char *nick);
+bool irc_nick_is_in_channel(struct irc_channel *channel, char *nick);
+void irc_change_user_nick(struct irc_connection *conn,
+  struct irc_channel *channel, struct irc_user *user, char *nick);
+bool irc_parse_channel_mode_change(struct irc_channel *channel, char *mode,
+  char *args);
+void irc_do_mode_to_users(struct irc_connection *conn, char *channel_name,
+  char *mode, char *nicks);
+
+#define IRC_CAN_SEND(conn) ((conn)->send_pb.ioResult <= 0)
+
+struct irc_connections_head irc_connections_list =
+  SLIST_HEAD_INITIALIZER(irc_connections_list);
+
+struct irc_connection *
+irc_connect(struct chatter *chatter, const char *server,
+  const unsigned short port, const char *password, const char *nick,
+  const char *ident, const char *realname, bool hide_motd,
+  const char *channel)
+{
+	struct irc_connection *conn;
+	char ip_str[] = "255.255.255.255";
+	ip_addr ip = 0, local_ip = 0;
+	ip_port local_port = 0;
+	size_t len;
+	short err;
+	
+	if ((err = _TCPInit()) != 0)
+		panic("TCPInit failed (%d)", err);
+		
+	conn = xmalloczero(sizeof(struct irc_connection));
+	if (conn == NULL)
+		goto conn_fail;
+	SLIST_APPEND(&irc_connections_list, conn, irc_connection, list);
+	SLIST_INIT(&conn->channels_list);
+	conn->chatter = chatter;
+	conn->state = IRC_STATE_DISCONNECTED;
+	conn->hostname = xstrdup(server);
+	if (conn->hostname == NULL)
+		goto conn_fail;
+	conn->port = port;
+	if (password && password[0]) {
+		conn->password = xstrdup(password);
+		if (conn->password == NULL)
+			goto conn_fail;
+	}
+
+	conn->nick_len = strlen(nick);
+	conn->nick = xstrdup(nick);
+	if (conn->nick == NULL)
+		goto conn_fail;
+	conn->ident = xstrdup(ident);
+	if (conn->ident == NULL)
+		goto conn_fail;
+	conn->realname = xstrdup(realname);
+	if (conn->realname == NULL)
+		goto conn_fail;
+	conn->hide_motd = hide_motd;
+	if (channel && channel[0]) {
+		conn->channel_autojoin = xstrdup(channel);
+		if (conn->channel_autojoin == NULL)
+			goto conn_fail;
+	}
+	
+	chatter_printf(conn->chatter, conn, NULL,
+	  "$B***$0 Connecting to $B%s$0 port $B%d$0...", conn->hostname,
+	  conn->port);
+	
+	if ((err = _TCPCreate(&conn->send_pb, &conn->stream, (Ptr)conn->tcp_buf,
+	  sizeof(conn->tcp_buf), NULL, NULL, NULL, false)) != noErr) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!* TCPCreate failed: %d$0", err);
+		return conn;
+	}
+	
+	if ((err = DNSResolveName(conn->hostname, &ip, NULL)) != 0) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!* Couldn't resolve host %s (%d)$0", conn->hostname, err);
+		  conn->state = IRC_STATE_DEAD;
+		return conn;
+	}
+
+	long2ip(ip, ip_str);
+		
+	if ((err = _TCPActiveOpen(&conn->send_pb, conn->stream, ip,
+	  conn->port, &local_ip, &local_port, NULL, NULL, false)) != noErr) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!* Failed connecting to %s (%s) port %d: %d$0",
+		  conn->hostname, ip_str, conn->port, err);
+		conn->state = IRC_STATE_DEAD;
+		return conn;
+	}
+	
+	chatter_printf(conn->chatter, conn, NULL,
+	  "$B***$0 Connected to $B%s$0 (%s) port $B%d$0", conn->hostname,
+	  ip_str, conn->port);
+	
+	conn->state = IRC_STATE_UNREGISTERED;
+
+	return conn;
+	
+conn_fail:
+	warn("Out of memory for new connection");
+	if (conn != NULL)
+		irc_dealloc_connection(conn);
+	return NULL;
+}
+
+void
+irc_close_connection(struct irc_connection *conn)
+{
+	if (conn->state == IRC_STATE_CONNECTED)
+		irc_quit_with_message(conn, NULL);
+
+	if (conn->stream) {
+		_TCPAbort(&conn->close_pb, conn->stream, NULL, NULL, false);
+		_TCPRelease(&conn->close_pb, conn->stream, NULL, NULL, false);
+		conn->stream = 0;
+	}
+	
+	conn->state = IRC_STATE_DISCONNECTED;
+}
+
+void
+irc_dealloc_connection(struct irc_connection *conn)
+{
+	struct irc_connection *tconn;
+	short n;
+	
+	irc_close_connection(conn);
+	
+	while (!SLIST_EMPTY(&conn->channels_list))
+		irc_dealloc_channel(SLIST_FIRST(&conn->channels_list));
+	
+	if (conn->hostname != NULL)
+		xfree(&conn->hostname);
+	if (conn->password != NULL)
+		xfree(&conn->password);
+	if (conn->nick != NULL)
+		xfree(&conn->nick);
+	if (conn->ident != NULL)
+		xfree(&conn->ident);
+	if (conn->realname != NULL)
+		xfree(&conn->realname);
+	if (conn->channel_autojoin != NULL)
+		xfree(&conn->channel_autojoin);
+
+	SLIST_REMOVE(&irc_connections_list, conn, irc_connection, list);
+
+	xfree(&conn);
+}
+
+void
+irc_process(struct irc_connection *conn)
+{
+	if (conn->state >= IRC_STATE_UNREGISTERED)
+		irc_recv(conn);
+	
+	switch (conn->state) {
+	case IRC_STATE_DISCONNECTED:
+		break;
+	case IRC_STATE_DEAD:
+		irc_close_connection(conn);
+		break;
+	case IRC_STATE_UNREGISTERED:
+		irc_register(conn);
+		break;
+	case IRC_STATE_CONNECTED:
+		irc_process_server(conn);
+		break;
+	}
+}
+
+short
+irc_recv(struct irc_connection *conn)
+{
+	unsigned short rlen;
+	short error, rerror, n;
+
+	if (conn->state < IRC_STATE_UNREGISTERED)
+		return 0;
+		
+	error = _TCPStatus(&conn->rcv_pb, conn->stream, &conn->status_pb, NULL,
+	  NULL, false);
+
+	if (conn->status_pb.amtUnreadData > 0 &&
+	  conn->ibuflen < sizeof(conn->ibuf)) {
+		rlen = conn->status_pb.amtUnreadData;
+		if (conn->ibuflen + rlen > sizeof(conn->ibuf))
+			rlen = sizeof(conn->ibuf) - conn->ibuflen;
+	
+		rerror = _TCPRcv(&conn->rcv_pb, conn->stream,
+		  (Ptr)(conn->ibuf + conn->ibuflen), &rlen, NULL, NULL, false);
+		if (rerror) {
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* TCPRecv failed (%d), disconnecting$0", error);
+			conn->state = IRC_STATE_DEAD;
+			return -1;
+		}
+		
+		conn->ibuflen += rlen;
+	}
+
+	if (error ||
+	  conn->status_pb.connectionState != ConnectionStateEstablished) {
+		/* let already-consumed buffer finish processing */
+		while (irc_process_server(conn))
+			SystemTask();
+		if (error)
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* TCPStatus failed: %d$0",
+			  error);
+		else
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* Connection closed$0");
+		conn->state = IRC_STATE_DEAD;
+		return -1;
+	}
+
+	return rlen;
+}
+
+size_t
+irc_send(struct irc_connection *conn, char *line, size_t size)
+{
+	short error;
+	
+	if (size > sizeof(conn->obuf))
+		panic("irc_send: too much data (%lu)", size);
+
+	if (conn->state < IRC_STATE_UNREGISTERED)
+		return 0;
+
+	while (!IRC_CAN_SEND(conn))
+		SystemTask();
+
+	if (conn->send_pb.ioResult < 0) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!* TCPSend failed (%d), disconnecting$0",
+		  conn->send_pb.ioResult);
+		conn->state = IRC_STATE_DEAD;
+		return 0;
+	}
+
+	memcpy(&conn->obuf, line, size);
+	
+	/*
+	 * _TCPSend only knows how many wds pointers were passed in when it
+	 * reads the next one and its pointer is zero (or size is zero?), so
+	 * even though we're only sending one wds, memory after wds[0]
+	 * has to be zeroed out.
+	 */
+	memset(&conn->wds, 0, sizeof(conn->wds));
+	conn->wds[0].ptr = (Ptr)&conn->obuf;
+	conn->wds[0].length = size;
+
+	error = _TCPSend(&conn->send_pb, conn->stream, conn->wds, NULL, NULL,
+	  true);
+	if (error) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!* TCPSend failed (%d), disconnecting$0", error);
+		conn->state = IRC_STATE_DEAD;
+		return 0;
+	}
+	
+	return size;
+}
+
+size_t
+irc_printf(struct irc_connection *conn, const char *format, ...)
+{
+	static char buf[512];
+	va_list argptr;
+	size_t len = 0;
+
+	va_start(argptr, format);
+	len = vsnprintf(buf, sizeof(buf), format, argptr);
+	va_end(argptr);
+	
+	if (len > sizeof(buf)) {
+		warn("irc_printf overflow!");
+		len = sizeof(buf);
+		buf[len - 1] = '\0';
+	}
+	
+	irc_send(conn, buf, len);
+	
+	return len;
+}
+
+struct irc_user *
+irc_parse_user(char *str)
+{
+	static struct irc_user parsed_user;
+	short ret;
+	
+	memset(&parsed_user, 0, sizeof(parsed_user));
+	ret = sscanf(str, "%[^!]!%[^@]@%s", &parsed_user.nick,
+	  &parsed_user.username, &parsed_user.hostname);
+	if (ret != 3) {
+		/* probably just a hostname */
+		strlcpy(parsed_user.nick, str, sizeof(parsed_user.nick));
+		strlcpy(parsed_user.username, str, sizeof(parsed_user.username));
+		strlcpy(parsed_user.hostname, str, sizeof(parsed_user.hostname));
+	}
+	return &parsed_user;
+}
+
+char *
+irc_get_line(struct irc_connection *conn, size_t *retsize)
+{
+	size_t n;
+	
+	if (conn->ibuflen == 0) {
+		if (retsize != NULL)
+			*retsize = 0;
+		return NULL;
+	}
+	
+	for (n = 0; n < conn->ibuflen - 1; n++) {
+		if (conn->ibuf[n] != '\r')
+			continue;
+		if (conn->ibuf[n + 1] != '\n')
+			continue;
+		
+		if (conn->flushing_ibuf) {
+			conn->flushing_ibuf = false;
+			conn->line[0] = '\0';
+		} else if (n + 1 > sizeof(conn->line) - 1) {
+			/*
+			 * Line is too long to process but we can't take part of it,
+			 * so bail on it and hope it wasn't something important :(
+			 */
+			chatter_printf(conn->chatter, NULL, NULL,
+			  "*!* Line too long to process");
+			conn->line[0] = '\0';
+		} else {
+			memcpy(conn->line, conn->ibuf, n + 1);
+			conn->line[n] = '\0';
+			if (retsize != NULL)
+				*retsize = n + 1;
+		}
+		
+		if (n == conn->ibuflen - 2) {
+			conn->ibuflen = 0;
+		} else {
+			conn->ibuflen -= n + 2;
+			if (conn->ibuflen < 0)
+				panic("irc_get_line: bogus ibuflen %d", conn->ibuflen);
+			memmove(conn->ibuf, conn->ibuf + n + 2, conn->ibuflen);
+		}
+		return conn->line;
+	}
+	
+	if (n >= sizeof(conn->ibuf) - 1) {
+		/*
+		 * ibuf is full with no newline but we can't empty the buffer and
+		 * start the next iteration in the middle of this line, so
+		 * consider ibuf bogus until we see a newline.
+		 */
+		conn->flushing_ibuf = true;
+		conn->ibuflen = 0;
+		chatter_printf(conn->chatter, NULL, NULL,
+		  "*!* ibuf with no newline, flushing");
+	}
+	
+	return NULL;
+}
+
+struct irc_channel *
+irc_find_channel(struct irc_connection *conn, char *channame)
+{
+	struct irc_channel *channel;
+	
+	if (channame == NULL || channame[0] == '\0')
+		return NULL;
+	
+	SLIST_FOREACH(channel, &conn->channels_list, list) {
+		if (strcasecmp(channel->name, channame) == 0)
+			return channel;
+	}
+	
+	return NULL;
+}
+
+void
+irc_register(struct irc_connection *conn)
+{
+	size_t len;
+	
+	if (conn->state == IRC_STATE_CONNECTED)
+		return;
+		
+	if (conn->password && conn->password[0]) {
+		len = snprintf(conn->line, sizeof(conn->line),
+		  "PASS %s\r\n", conn->password);
+		irc_send(conn, conn->line, len);
+	}
+	
+	len = snprintf(conn->line, sizeof(conn->line),
+	  "NICK %s\r\n", conn->nick);
+	irc_send(conn, conn->line, len);
+	
+	len = snprintf(conn->line, sizeof(conn->line),
+	  "USER %s 0 * :%s\r\n", conn->ident, conn->realname);
+	irc_send(conn, conn->line, len);
+
+	if (conn->state == IRC_STATE_UNREGISTERED)
+		conn->state = IRC_STATE_CONNECTED;
+}
+
+bool
+irc_process_server(struct irc_connection *conn)
+{
+	struct irc_msg msg;
+	struct irc_user *user;
+	struct irc_channel *channel;
+	struct chatter_tab *tab;
+	char *line, *word;
+	size_t size, n, lastbreak;
+	short curarg;
+	
+	line = irc_get_line(conn, &size);
+	if (size == 0 || line == NULL)
+		return false;
+	
+	memset(&msg, 0, sizeof(msg));
+		
+	word = strsep(&line, " ");
+	if (word == NULL)
+		/* server sent us a blank line? */
+		return false;
+		
+	/* extract source before command */
+	if (word[0] == ':') {
+		/* ":server.name 001 jcs :Hi" -> msg.source=server.name */
+		strlcpy(msg.source, word + 1, sizeof(msg.source));
+		word = strsep(&line, " ");
+	}
+	
+	/* code or a command name */
+	if (isdigit(word[0]) && isdigit(word[1]) && isdigit(word[2]))
+		/* ":server.name 001 jcs :Hi" -> msg.code=1 */
+		msg.code = atoi(word);
+	else
+		/* "PING :server.name" -> msg.cmd=PING */
+		/* ":jcs!~jcs@jcs JOIN #wallops" -> msg.cmd=JOIN */
+		strlcpy(msg.cmd, word, sizeof(msg.cmd));
+
+	/* parameters, put into args until we see one starting with : */
+	curarg = 0;
+	while (line != NULL && line[0] != '\0') {
+		if (line[0] == ':') {
+			strlcpy(msg.msg, line + 1, sizeof(msg.msg));
+			
+			/* some irc servers put the first arg as the message */
+			if (curarg == 0)
+				strlcpy(msg.arg[0], line + 1, sizeof(msg.arg[0]));
+			break;
+		}
+		
+		word = strsep(&line, " ");
+		if (word == NULL) {
+			strlcpy(msg.msg, line, sizeof(msg.msg));
+			break;
+		}
+		
+		strlcpy(msg.arg[curarg], word, sizeof(msg.arg[curarg]));
+		curarg++;
+		
+		if (curarg >= IRC_MSG_MAX_ARGS) {
+			/* just stick the rest in msg */
+			strlcpy(msg.msg, line, sizeof(msg.msg));
+			break;
+		}
+	}
+
+	if (msg.cmd[0]) {
+		/* this one will fire most often, keep at the top */
+		if (strcmp(msg.cmd, "PRIVMSG") == 0) {
+			user = irc_parse_user(msg.source);
+			size = strlen(msg.msg);
+
+			if (msg.msg[0] == '\1' && msg.msg[size - 1] == '\1') {
+				/* CTCP or a /me action */
+				msg.msg[size - 1] = '\0';
+				if (strncmp(msg.msg + 1, "ACTION", 6) == 0) {
+					chatter_printf(conn->chatter, conn, msg.arg[0],
+					  "* %s$/ %s",
+					  user->nick, msg.msg + 8);
+				} else if (strncmp(msg.msg + 1, "VERSION", 7) == 0) {
+					chatter_printf(conn->chatter, conn, msg.arg[0],
+					  "$B*** %s ($0%s@%s$B)$0 requested CTCP $BVERSION$0 "
+					  "from $B%s$0",
+					  user->nick, user->username, user->hostname,
+					  msg.arg[0]);
+					
+					/* only respond if it was sent directly to us */
+					if (strcmp(msg.arg[0], conn->nick) == 0) {
+						irc_printf(conn,
+						  "NOTICE %s :\1VERSION %s %s on a %s\1\r\n",
+						  user->nick, PROGRAM_NAME, get_version(false),
+						  gestalt_machine_type());
+					}
+				} else {
+					chatter_printf(conn->chatter, conn, msg.arg[0],
+					  "$B*** %s ($0%s@%s$B)$0 requested unknown CTCP "
+					  "$B%s$0 from $B%s$0",
+					  user->nick, user->username, user->hostname,
+					  msg.msg + 1, msg.arg[0]);
+				}
+			} else if (strcmp(msg.arg[0], conn->nick) == 0) {
+				/* message to us */
+				if (chatter_find_tab(conn->chatter, conn, user->nick))
+					/* query with this user open */
+					chatter_printf(conn->chatter, conn, user->nick,
+					  "$/<%s> %s",
+					  user->nick, msg.msg);
+				else
+					chatter_printf(conn->chatter, conn, user->nick,
+					  "$B[%s($0%s@%s$B)]$0$/ %s",
+					  user->nick, user->username, user->hostname, msg.msg);
+				notify(conn->chatter->focusable, msg.msg,
+				  "Private message from %s", user->nick);
+			} else {
+				/* message to channel we're in */
+				char *us;
+
+				us = strcasestr(msg.msg, conn->nick);
+				if (us != NULL && (us == msg.msg || us[-1] == ' ')) {
+					if (us[conn->nick_len] == ' ' ||
+ 					  us[conn->nick_len] == ':' ||
+					  us[conn->nick_len] == ',' ||
+					  us[conn->nick_len] == '!' ||
+					  us[conn->nick_len] == '?' ||
+					  us[conn->nick_len] == '\0') {
+						/* /^nick[ :,?!$]/ or / nick[ :,?!$]/ */
+					} else
+						us = NULL;
+				} else
+					us = NULL;
+				
+				if (us) {
+					/* mention to us, highlight */
+					chatter_printf(conn->chatter, conn, msg.arg[0],
+					  "<$U%s$0>$/ %s",
+					  user->nick, msg.msg);
+					notify(conn->chatter->focusable, msg.msg,
+					  "Mention in %s by %s", msg.arg[0], user->nick);
+				} else
+					chatter_printf(conn->chatter, conn, msg.arg[0],
+					  "$/<%s> %s",
+					  user->nick, msg.msg);
+			}
+			return true;
+		}
+		if (strcmp(msg.cmd, "PING") == 0) {
+			irc_printf(conn, "PONG :%s\r\n", msg.msg);
+			return true;
+		}
+
+		if (strcmp(msg.cmd, "ERROR") == 0) {
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* Disconnected$0 from $B%s$0:$/ %s",
+			  conn->hostname, msg.msg);
+			conn->state = IRC_STATE_DEAD;
+			return true;
+		}
+		if (strcmp(msg.cmd, "JOIN") == 0) {
+			user = irc_parse_user(msg.source);
+			if (strcmp(user->nick, conn->nick) == 0)
+				channel = irc_create_channel(conn, msg.arg[0]);
+			else {
+				channel = irc_find_channel(conn, msg.arg[0]);
+				if (channel)
+					irc_add_nick_to_channel(channel, user->nick, 0, 0);
+			}
+			if (!(settings.ignores & IGNORE_JOINS))
+				chatter_printf(channel->chatter, conn, msg.arg[0],
+				  "$B*** %s ($0%s@%s$B)$0 has joined $B%s$0",
+				  user->nick, user->username, user->hostname, msg.arg[0]);
+			return true;
+		}
+		if (strcmp(msg.cmd, "KICK") == 0) {
+			user = irc_parse_user(msg.source);
+			if ((channel = irc_find_channel(conn, msg.arg[0]))) {
+				if (strcmp(msg.arg[1], conn->nick) == 0) {
+					irc_dealloc_channel(channel);
+					channel = NULL;
+				} else
+					irc_remove_nick_from_channel(channel, msg.arg[1]);
+			}
+			if (!(settings.ignores & IGNORE_QUITS))
+				chatter_printf(conn->chatter, conn, msg.arg[0],
+				  "$B*** %s$0 was kicked from $B%s$0 by $B%s$0:$/ %s",
+				  msg.arg[0], msg.arg[1], user->nick, msg.msg);
+			return true;
+		}
+		if (strcmp(msg.cmd, "KILL") == 0) {
+			user = irc_parse_user(msg.source);
+			if (strcmp(user->nick, conn->nick) == 0) {
+				/* we died :( */
+				warn("%s (%s@%s) has been killed: %s",
+				  user->nick, user->username, user->hostname, msg.msg);
+				conn->state = IRC_STATE_DEAD;
+				return false;
+			}
+			SLIST_FOREACH(channel, &conn->channels_list, list) {
+				if (!irc_nick_is_in_channel(channel, user->nick))
+					continue;
+				
+				chatter_printf(conn->chatter, conn, channel->name,
+				  "$B*** %s ($0%s@%s$B)$0 has been killed:$/ %s",
+				  user->nick, user->username, user->hostname, msg.msg);
+				irc_remove_nick_from_channel(channel, user->nick);
+			}
+			return true;
+		}
+		if (strcmp(msg.cmd, "MODE") == 0) {
+			if (strcmp(msg.arg[0], conn->nick) == 0)
+				chatter_printf(conn->chatter, conn, NULL,
+				  "$B***$0 Mode change ($B%s$0) for user $B%s$0",
+				  msg.msg, msg.arg[0]);
+			else {
+				user = irc_parse_user(msg.source);
+				channel = irc_find_channel(conn, msg.arg[0]);
+				/* concatenate nicks */
+				msg.msg[0] = '\0';
+				if (msg.arg[2][0] != '\0')
+					strlcat(msg.msg, msg.arg[2], sizeof(msg.msg));
+				if (msg.arg[3][0] != '\0') {
+					strlcat(msg.msg, " ", sizeof(msg.msg));
+					strlcat(msg.msg, msg.arg[3], sizeof(msg.msg));
+				}
+				if (msg.arg[4][0] != '\0') {
+					strlcat(msg.msg, " ", sizeof(msg.msg));
+					strlcat(msg.msg, msg.arg[4], sizeof(msg.msg));
+				}
+				if (msg.arg[5][0] != '\0') {
+					strlcat(msg.msg, " ", sizeof(msg.msg));
+					strlcat(msg.msg, msg.arg[5], sizeof(msg.msg));
+				}
+				
+				if (channel && channel->mode[0] == '\0')
+					/* probably initial mode on join, wait for 324 */
+					return true;
+				
+				chatter_printf(conn->chatter, conn,
+				  channel ? channel->name : NULL,
+				  "$B***$0 Mode change ($B%s %s$0) on $B%s$0 by $B%s$0",
+				  msg.arg[1], msg.msg, msg.arg[0], user->nick);
+				if (channel) {
+					bool others = irc_parse_channel_mode_change(channel,
+					  msg.arg[1], msg.msg);
+					if (others)
+						/*
+						 * To simplify parsing mode changes like "+ik blah",
+						 * just ask for the full mode now to get a 324
+						 */
+						irc_printf(conn, "MODE %s\r\n", channel->name);
+				}
+			}
+			return true;
+		}
+		if (strcmp(msg.cmd, "NICK") == 0) {
+			struct chatter_tab *tab;
+			
+			user = irc_parse_user(msg.source);
+			if (strcasecmp(user->nick, conn->nick) == 0) {
+				chatter_printf(conn->chatter, conn, NULL,
+				  "$B*** %s$0 is now known as $B%s$0",
+				  user->nick, msg.msg);
+				irc_change_user_nick(conn, NULL, user, msg.msg);
+			}
+			SLIST_FOREACH(channel, &conn->channels_list, list) {
+				if (!irc_nick_is_in_channel(channel, user->nick))
+					continue;
+				
+				if (!(settings.ignores & IGNORE_NICKS))
+					chatter_printf(conn->chatter, conn, channel->name,
+					  "$B*** %s$0 is now known as $B%s$0",
+					  user->nick, msg.msg);
+				irc_change_user_nick(conn, channel, user, msg.msg);
+			}
+			SLIST_FOREACH(tab, &conn->chatter->tabs_list, list) {
+				if (tab->query_nick[0] &&
+				  strcasecmp(tab->query_nick, user->nick) == 0) {
+					strlcpy(tab->query_nick, user->nick,
+					  sizeof(user->nick));
+					conn->chatter->need_tab_bar_redraw = true;
+				}
+			}
+			return true;
+		}
+		if (strcmp(msg.cmd, "NOTICE") == 0) {
+			if (strchr(msg.source, '@') == NULL) {
+				/* server notice */
+				if (strncmp(msg.msg, "*** ", 4) == 0)
+					chatter_printf(conn->chatter, conn, NULL,
+					  "$B***$0 $/%s",
+					  msg.msg + 4);
+				else
+					chatter_printf(conn->chatter, conn, NULL,
+					  "$/%s",
+					  msg.msg);
+			} else {
+				/* user notice */
+				user = irc_parse_user(msg.source);
+				chatter_printf(conn->chatter, conn, user->nick,
+				  "$Bnotice:[%s($0%s@%s$B)]$0$/ %s",
+				  user->nick, user->username, user->hostname, msg.msg);
+			}
+			return true;
+		}
+		if (strcmp(msg.cmd, "PART") == 0) {
+			user = irc_parse_user(msg.source);
+			if ((channel = irc_find_channel(conn, msg.arg[0]))) {
+				if (strcmp(user->nick, conn->nick) == 0) {
+					irc_dealloc_channel(channel);
+					channel = NULL;
+					/* we don't need to print anything */
+				} else {
+					irc_remove_nick_from_channel(channel, user->nick);
+					if (!(settings.ignores & IGNORE_QUITS))
+						chatter_printf(conn->chatter, conn, channel->name,
+						  "$B*** %s ($0%s@%s$B)$0 has left $B%s$0",
+						  user->nick, user->username, user->hostname,
+						  msg.arg[0]);
+				}
+			}
+			return true;
+		}
+		if (strcmp(msg.cmd, "QUIT") == 0) {
+			user = irc_parse_user(msg.source);
+			
+			SLIST_FOREACH(channel, &conn->channels_list, list) {
+				if (!irc_nick_is_in_channel(channel, user->nick))
+					continue;
+			
+				irc_remove_nick_from_channel(channel, user->nick);
+				if (!(settings.ignores & IGNORE_QUITS))
+					chatter_printf(conn->chatter, conn, channel->name,
+					  "$B*** %s ($0%s@%s$B)$0 has quit:$/ %s",
+					  user->nick, user->username, user->hostname, msg.msg);
+			}
+			
+			if (strcmp(user->nick, conn->nick) == 0) {
+				chatter_printf(conn->chatter, conn, NULL,
+				  "$B*** %s ($0%s@%s$B)$0 has quit:$/ %s",
+				  user->nick, user->username, user->hostname, msg.msg);
+				conn->state = IRC_STATE_DEAD;
+				return false;
+			}
+			return true;
+		}
+		if (strcmp(msg.cmd, "TOPIC") == 0) {
+			user = irc_parse_user(msg.source);
+			chatter_printf(conn->chatter, conn, msg.arg[0],
+		  	  "$B***$0 Topic for $B%s$0 changed by $B%s$0:$/ %s",
+			  msg.arg[0], user->nick, msg.msg);
+			if ((channel = irc_find_channel(conn, msg.arg[0])))
+				strlcpy(channel->topic, msg.msg, sizeof(channel->topic));
+			return true;
+		}
+		if (strcmp(msg.cmd, "WALLOPS") == 0) {
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 Wallops from $B%s$0:$/ %s",
+			  msg.source, msg.msg);
+			return true;
+		}
+
+		goto unknown;
+	}
+	
+	switch (msg.code) {
+	case 0:
+		goto unknown;
+	case 1:
+	case 2:
+		/* welcome banners */
+		goto print_msg;
+	case 3:
+	case 4:
+	case 5:
+	case 250:
+	case 251:
+	case 252:
+	case 253:
+	case 254:
+	case 255:
+	case 265:
+	case 266:
+		/* server stats, unhelpful */
+		return true;
+	case 221:
+		/* user mode */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Mode for $B%s$0:$/ %s",
+		  msg.arg[0], msg.arg[1]);
+		return true;
+	case 307:
+		/* WHOIS regnick */
+		chatter_printf(conn->chatter, conn, conn->current_whois,
+		  "$B*** |$0 Authenticated:$/ %s",
+		  msg.msg);
+		return true;
+	case 311:
+		/* WHOIS nick: "nick :ident hostname * :name" */
+		strlcpy(conn->current_whois, msg.arg[1], sizeof(conn->current_whois));
+		chatter_printf(conn->chatter, conn, conn->current_whois,
+		  "$B*** %s ($0%s@%s$B)$0",
+		  msg.arg[1], msg.arg[2], msg.arg[3]);
+		chatter_printf(conn->chatter, conn, conn->current_whois,
+		  "$B*** |$0 Name:$/ %s",
+		  msg.msg);
+		return true;
+	case 312:
+		/* WHOIS server */
+		chatter_printf(conn->chatter, conn, conn->current_whois,
+		  "$B*** |$0 Server:$/ %s (%s)",
+		  msg.arg[2], msg.msg);
+		return true;
+	case 315:
+		/* end of WHO */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0$/ %s",
+		  msg.msg);
+		return true;
+	case 317:
+		/* WHOIS idle */
+		chatter_printf(conn->chatter, conn, conn->current_whois,
+		  "$B*** |$0 Idle:$/ %s %s",
+		  msg.arg[2], msg.msg);
+		return true;
+	case 318:
+		/* WHOIS end */
+		chatter_printf(conn->chatter, conn, conn->current_whois,
+		  "$B*** `-------$0");
+		memset(conn->current_whois, 0, sizeof(conn->current_whois));
+		return true;
+	case 319:
+		/* WHOIS channels */
+		chatter_printf(conn->chatter, conn, conn->current_whois,
+		  "$B*** |$0 Channels:$/ %s",
+		  msg.msg);
+		return true;
+	case 324:
+		/* channel mode, concatenate args */
+		msg.msg[0] = '\0';
+		if (msg.arg[2][0] != '\0')
+			strlcat(msg.msg, msg.arg[2], sizeof(msg.msg));
+		if (msg.arg[3][0] != '\0') {
+			strlcat(msg.msg, " ", sizeof(msg.msg));
+			strlcat(msg.msg, msg.arg[3], sizeof(msg.msg));
+		}
+		if (msg.arg[4][0] != '\0') {
+			strlcat(msg.msg, " ", sizeof(msg.msg));
+			strlcat(msg.msg, msg.arg[4], sizeof(msg.msg));
+		}
+		if (msg.arg[5][0] != '\0') {
+			strlcat(msg.msg, " ", sizeof(msg.msg));
+			strlcat(msg.msg, msg.arg[5], sizeof(msg.msg));
+		}
+		if ((channel = irc_find_channel(conn, msg.arg[1]))) {
+			if (channel->chatter && channel->mode[0] == '\0') {
+				/* initial mode set from join is unimportant */
+				tab = chatter_find_tab(conn->chatter, conn, msg.arg[1]);
+				if (tab)
+					tab->ignore_activity = true;
+			}
+			strlcpy(channel->mode, msg.msg, sizeof(channel->mode));
+			if (channel->chatter)
+				channel->chatter->need_tab_bar_redraw = true;
+		}
+		chatter_printf(conn->chatter, conn, msg.arg[1],
+		  "$B***$0 Mode for $B%s$0:$/ %s",
+		  msg.arg[1], msg.msg);
+		if (tab)
+			tab->ignore_activity = false;
+		return true;
+	case 328:
+		/* channel URL, we probably can't do anything with it anyway */
+		return true;
+	case 329:
+		/* channel creation timestamp */
+		return true;
+	case 330:
+		/* WHOIS account */
+		chatter_printf(conn->chatter, conn, conn->current_whois,
+		  "$B*** |$0 Account:$/ %s %s",
+		  msg.msg, msg.arg[2]);
+		return true;
+	case 331:
+		/* no TOPIC */
+		chatter_printf(conn->chatter, conn, msg.arg[1],
+		  "$B***$0 No topic is set for $B%s$0",
+		  msg.arg[1]);
+		if ((channel = irc_find_channel(conn, msg.arg[1])))
+			channel->topic[0] = '\0';
+		return true;
+	case 332:
+		/* TOPIC */
+		chatter_printf(conn->chatter, conn, msg.arg[1],
+		  "$B***$0 Topic for $B%s$0:$/ %s",
+		  msg.arg[1], msg.msg);
+		if ((channel = irc_find_channel(conn, msg.arg[1])))
+			strlcpy(channel->topic, msg.msg, sizeof(channel->topic));
+		return true;
+	case 333: {
+		/* TOPIC creator */
+		unsigned long ts;
+		
+		user = irc_parse_user(msg.arg[2]);
+		
+		/* TODO: convert unix to mac time, strftime */
+		sscanf(msg.arg[3], "%ld", &ts);
+		
+		chatter_printf(conn->chatter, conn, msg.arg[1],
+		  "$B***$0 Topic set by $B%s$0",
+		  user->nick);
+		return true;
+	}
+	case 338:
+	case 378:
+		/* WHOIS host */
+		chatter_printf(conn->chatter, conn, conn->current_whois,
+		  "$B*** |$0 Host:$/ %s %s",
+		  msg.msg, msg.arg[2]);
+		return true;
+	case 352:
+		/* WHO output */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0$/ %s %s@%s (%s)",
+		  msg.arg[1], msg.arg[2], msg.arg[3], msg.msg);
+		return true;
+	case 353:
+		/* NAMES output */
+		if ((channel = irc_find_channel(conn, msg.arg[2])))
+			irc_buffer_names(channel, msg.msg);
+		return true;
+	case 366:
+		/* end of NAMES output */
+		if ((channel = irc_find_channel(conn, msg.arg[1]))) {
+			SetCursor(*(GetCursor(watchCursor)));
+			irc_parse_buffered_names(channel);
+			chatter_sync_nick_list(channel->chatter, channel);
+			SetCursor(&arrow);
+		}
+		return true;
+	case 372:
+	case 375:
+		/* MOTD */
+		if (conn->hide_motd)
+			return true;
+		goto print_msg;
+	case 376:
+		/* end of MOTD */
+		if (conn->channel_autojoin && conn->channel_autojoin[0] &&
+		  !conn->did_autojoin) {
+			irc_printf(conn, "JOIN %s\r\n", conn->channel_autojoin);
+			conn->did_autojoin = true;
+		}
+		if (conn->hide_motd)
+			return true;
+		goto print_msg;
+	case 396:
+		/* Cloak */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0$/ %s %s",
+		  msg.arg[1], msg.msg);
+		return true;
+	case 433: {
+		/* Nick in use, try appending a _ */
+		char *new_nick = xmalloc(strlen(conn->nick) + 2);
+		size_t len;
+		
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0$/ %s: %s",
+		  msg.arg[1], msg.msg);
+		
+		sprintf(new_nick, "%s_", conn->nick);
+		xfree(&conn->nick);
+		conn->nick = new_nick;
+		chatter_update_titlebar(conn->chatter);
+		
+		len = snprintf(conn->line, sizeof(conn->line),
+		  "NICK %s\r\n", conn->nick);
+		irc_send(conn, conn->line, len);
+		return true;
+	}
+	case 461:
+		/* not enough args */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 $B%s$0$/: %s",
+		  msg.arg[1], msg.msg);
+		return true;
+	case 475:
+		/* can't join channel */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Can't join $B%s$0$/: %s",
+		  msg.arg[1], msg.msg);
+		return true;
+	case 481:
+		/* not oper */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 You can't do that thing if you ain't got that "
+		    "swing:$/: %s",
+		  msg.msg);
+		return true;
+	case 482:
+		/* not op */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Can't do that on $B%s$0$/: %s",
+		  msg.arg[1], msg.msg);
+		return true;
+	case 502:
+		/* error */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0$/ %s",
+		  msg.msg);
+		return true;
+	case 671:
+		/* WHOIS server */
+		chatter_printf(conn->chatter, conn, conn->current_whois,
+		  "$B*** |$0 Connection:$/ %s",
+		  msg.msg);
+		return true;
+	case 730:
+		/* monitor online */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 $B%s$0$/ %s online",
+		  msg.msg, strstr(msg.msg, ",") ? "are" : "is");
+		if (conn->chatter->focusable)
+			notify(conn->chatter->focusable, NULL, NULL);
+		return true;
+	case 731:
+		/* monitor offline */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 $B%s$0$/ %s offline",
+		  msg.msg, strstr(msg.msg, ",") ? "are" : "is");
+		return true;
+	case 732:
+		/* monitor list */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Monitor list: %s",
+		  msg.msg);
+		return true;
+	case 733:
+		/* end of monitor list */
+		return true;
+	case 734:
+		/* monitor error */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Monitor error: %s",
+		  msg.msg);
+		return true;
+	case 900:
+		/* nickserv login */
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0$/ %s",
+		  msg.msg);
+		return true;
+	default:
+		goto unknown;
+	}
+	
+print_msg:
+	chatter_printf(conn->chatter, conn, NULL,
+	  "$B***$0$/ %s",
+	  msg.msg);
+	return true;
+	
+unknown:
+	chatter_printf(conn->chatter, conn, NULL,
+	  "$B[?]$0$/ code:%d cmd:%s source:%s arg0:%s arg1:%s arg2:%s arg3:%s "
+	  "arg4:%s msg:%s",
+	  msg.code, msg.cmd, msg.source, msg.arg[0], msg.arg[1], msg.arg[2],
+	  msg.arg[3], msg.arg[4], msg.msg);
+	return true;
+}
+
+void
+irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
+  char *query_nick, char *str)
+{
+	struct chatter_tab *tab;
+	char *arg0, *arg1, *channel_name;
+	size_t n;
+	bool say = false;
+	
+	/* check for commands that don't require a connection */
+	if (strcasecmp(str, "/quit") == 0 ||
+	  strncasecmp(str, "/quit ", 6) == 0)
+	{
+		str++;
+		arg0 = strsep(&str, " ");
+
+		if (conn && conn->state == IRC_STATE_CONNECTED) {
+			irc_quit_with_message(conn, str);
+			conn->state = IRC_STATE_DEAD;
+		}
+		if (focusables_quit())
+			ExitToShell();
+		return;
+	}
+	if (strcasecmp(str, "/connect") == 0 ||
+	  strncasecmp(str, "/connect ", 9) == 0 ||
+	  strcasecmp(str, "/recon") == 0 ||
+	  strcasecmp(str, "/reconnect") == 0 ||
+	  strcasecmp(str, "/server") == 0 ||
+	  strncasecmp(str, "/server ", 8) == 0) {
+		struct irc_connection *new;
+		struct chatter_tab *tab;
+		char *autojoin = NULL;
+		size_t len;
+		
+		str++;
+		arg0 = strsep(&str, " ");
+		if (strcasecmp(arg0, "server") == 0 && str == NULL)
+			goto not_enough_params;
+
+		/* build a new list of autojoin channels based on what's joined */
+		len = 0;
+		SLIST_FOREACH(tab, &conn->chatter->tabs_list, list) {
+			if (tab->conn == conn && tab->channel)
+				len += strlen(tab->channel->name) + 1;
+		}
+		if (len) {
+			autojoin = xmalloc(len);
+			if (autojoin == NULL) {
+				chatter_printf(conn->chatter, conn, NULL,
+				  "$B*!*$0 Can't allocate memory for autojoin");
+				return;
+			}
+			autojoin[0] = '\0';
+			SLIST_FOREACH(tab, &conn->chatter->tabs_list, list) {
+				if (tab->conn == conn && tab->channel) {
+					if (autojoin[0])
+						strlcat(autojoin, ",", len);
+					strlcat(autojoin, tab->channel->name, len);
+				}
+			}
+		}
+		
+		new = irc_connect(conn->chatter, str ? str : conn->hostname,
+		  conn->port, conn->password, conn->nick, conn->ident,
+		  conn->realname, conn->hide_motd, autojoin);
+		
+		if (new->state == IRC_STATE_UNREGISTERED) {
+			/* the new connection succeeded, kill the old one */
+			if (conn->state == IRC_STATE_CONNECTED)
+				irc_close_connection(conn);
+
+			SLIST_FOREACH(tab, &conn->chatter->tabs_list, list) {
+				if (tab->conn == conn)
+					tab->conn = new;
+			}
+
+			/* move channels to new connection */
+			SLIST_FOREACH(channel, &conn->channels_list, list)
+				channel->connection = new;
+			
+			/* otherwise irc_dealloc_connection will take them out */
+			SLIST_INIT(&conn->channels_list);
+		
+			irc_dealloc_connection(conn);
+			
+			new->chatter->need_tab_bar_redraw = true;
+		} else {
+			/* just keep the old one */
+			irc_dealloc_connection(new);
+		}
+		
+		return;
+	}
+
+	/* everything else requires an active connection */
+	
+	if (conn == NULL || conn->state < IRC_STATE_CONNECTED)
+		goto not_connected;
+	
+	if (strncasecmp(str, "/say ", 5) == 0) {
+		say = true;
+		strsep(&str, " ");
+	}
+
+	if (say || str[0] != '/') {
+		if (channel != NULL) {
+			irc_printf(conn, "PRIVMSG %s :%s\r\n", channel->name, str);
+			chatter_printf(conn->chatter, conn, channel->name,
+			  "<$B%s$0>$/ %s",
+			  conn->nick, str);
+		} else if (query_nick != NULL) {
+			irc_printf(conn, "PRIVMSG %s :%s\r\n", query_nick, str);
+			chatter_printf(conn->chatter, conn, query_nick,
+			  "<$B%s$0>$/ %s",
+			  conn->nick, str);
+		} else
+			goto not_in_channel;
+		return;
+	}
+	
+	/* skip / */
+	str++;
+
+	arg0 = strsep(&str, " ");
+	
+	/* special cases: send as-is */
+	if (strcasecmp(arg0, "quote") == 0 || strcasecmp(arg0, "raw") == 0) {
+		if (str == NULL)
+			goto not_enough_params;
+		irc_printf(conn, "%s\r\n", str);
+		return;
+	}
+	
+	if (str && (str[0] == '#' || str[0] == '&'))
+		/* channel specified */
+		channel_name = strsep(&str, " ");
+	else if (channel)
+		/* use channel of current tab */
+		channel_name = channel->name;
+	else
+		channel_name = NULL;
+			
+	if (strcasecmp(arg0, "clear") == 0) {
+		chatter_clear_messages(conn->chatter, conn->chatter->current_tab);
+		return;
+	}
+	if (strcasecmp(arg0, "close") == 0) {
+		if (conn->chatter->current_tab->query_nick[0] ||
+		  conn->chatter->current_tab->channel)
+			chatter_close_tab(conn->chatter, conn->chatter->current_tab);
+		else
+			chatter_printf(conn->chatter, conn, NULL,
+			  "cannot close server tab, use /disconnect",
+			  arg0);
+		return;
+	}
+	if (strcasecmp(arg0, "deop") == 0) {
+		if (channel_name == NULL)
+			goto not_in_channel;
+		irc_do_mode_to_users(conn, channel_name, "-o", str);
+		return;
+	}
+	if (strcasecmp(arg0, "devoice") == 0) {
+		if (channel_name == NULL)
+			goto not_in_channel;
+		irc_do_mode_to_users(conn, channel_name, "-v", str);
+		return;
+	}
+	if (strcasecmp(arg0, "disco") == 0 ||
+	  strcasecmp(arg0, "discon") == 0 ||
+	  strcasecmp(arg0, "disconnect") == 0) {
+		irc_quit_with_message(conn, str);
+		return;
+	}
+	if (strcasecmp(arg0, "join") == 0) {
+		if (channel_name == NULL)
+			goto not_enough_params;
+		/*
+		 * If we're already in this channel, we won't get any response
+		 * from the server to switch channels.
+		 */
+		if ((channel = irc_find_channel(conn, channel_name)))
+			/* this won't actually create, it'll just switch for us */
+			irc_create_channel(conn, channel_name);
+		else
+			irc_printf(conn, "JOIN %s%s%s\r\n", channel_name,
+			  (str ? " " : ""), (str ? str : ""));
+		return;
+	}
+	if (strcasecmp(arg0, "me") == 0) {
+		if (str == NULL)
+			goto not_enough_params;
+		if (query_nick == NULL && channel == NULL)
+			goto not_in_channel;
+		chatter_printf(conn->chatter, conn,
+		  channel ? channel->name : query_nick,
+		  "* %s$/ %s",
+		  conn->nick, str);
+		irc_printf(conn, "PRIVMSG %s :\1ACTION %s\1\r\n",
+		  channel ? channel->name : query_nick, str);
+		return;
+	}
+	if (strcasecmp(arg0, "mode") == 0) {
+		if (channel_name == NULL)
+			goto not_in_channel;
+		irc_printf(conn, "MODE %s%s%s\r\n", channel_name, (str ? " " : ""),
+		  (str ? str : ""));
+		return;
+	}
+	if (strcasecmp(arg0, "monitor") == 0) {
+		if (str == NULL)
+			goto not_enough_params;
+		irc_printf(conn, "MONITOR %s\r\n", str);
+		return;
+	}
+	if (strcasecmp(arg0, "msg") == 0) {
+		arg1 = strsep(&str, " ");
+		if (arg1 == NULL || str == NULL)
+			goto not_enough_params;
+		if ((tab = chatter_find_tab(conn->chatter, conn, NULL)))
+			tab->ignore_activity = true;
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B[$0msg$B($0%s$B)]$0$/ %s",
+		  arg1, str);
+		if (tab)
+			tab->ignore_activity = false;
+		irc_printf(conn, "PRIVMSG %s :%s\r\n", arg1, str);
+		return;
+	}
+	if (strcasecmp(arg0, "nick") == 0) {
+		if (str == NULL)
+			goto not_enough_params;
+		irc_printf(conn, "NICK %s\r\n", str);
+		return;
+	}
+	if (strcasecmp(arg0, "op") == 0) {
+		if (channel_name == NULL)
+			goto not_in_channel;
+		irc_do_mode_to_users(conn, channel_name, "+o", str);
+		return;
+	}
+	if (strcasecmp(arg0, "part") == 0) {
+		if (channel_name == NULL)
+			goto not_in_channel;
+		irc_printf(conn, "PART %s%s%s\r\n", channel_name,
+		  (str ? " :" : ""), (str ? str : ""));
+		return;
+	}
+	if (strcasecmp(arg0, "query") == 0) {
+		if (str == NULL)
+			goto not_enough_params;
+		chatter_add_tab(conn->chatter, NULL, conn, NULL, str);
+		return;
+	}
+	if (strcasecmp(arg0, "topic") == 0) {
+		if (channel_name == NULL)
+			goto not_in_channel;
+		if (str)
+			irc_printf(conn, "TOPIC %s :%s\r\n", channel_name, str);
+		else
+			irc_printf(conn, "TOPIC %s\r\n", channel_name);
+		return;
+	}
+	if (strcasecmp(arg0, "umode") == 0) {
+		irc_printf(conn, "MODE %s%s%s\r\n", conn->nick, (str ? " :" : ""),
+		  (str ? str : ""));
+		return;
+	}
+	if (strcasecmp(arg0, "voice") == 0) {
+		if (channel_name == NULL)
+			goto not_in_channel;
+		irc_do_mode_to_users(conn, channel_name, "+v", str);
+		return;
+	}
+	if (strcasecmp(arg0, "who") == 0) {
+		if (channel_name == NULL)
+			goto not_in_channel;
+		irc_printf(conn, "WHO %s\r\n", channel_name);
+		return;
+	}
+	if (strcasecmp(arg0, "whois") == 0) {
+		if (str == NULL)
+			goto not_enough_params;
+		irc_printf(conn, "WHOIS %s\r\n", str);
+		return;
+	}
+
+	chatter_printf(conn->chatter, conn, NULL,
+	  "unrecognized command \"$B%s$0\"",
+	  arg0);
+	return;
+
+not_enough_params:
+	chatter_printf(conn->chatter, conn, channel ? channel->name : NULL,
+	  "$B*!*$0 Not enough parameters given");
+	return;
+not_connected:
+	chatter_printf(conn->chatter, conn, channel ? channel->name : NULL,
+	  "$B*!*$0 Not connected");
+	return;
+not_in_channel:
+	chatter_printf(conn->chatter, conn, NULL,
+	  "$B*!*$0 Cannot send (not in a channel)");
+	return;
+}
+
+struct irc_channel *
+irc_create_channel(struct irc_connection *conn, char *channame)
+{
+	struct irc_channel *channel, *tchannel;
+	short n;
+	
+	SLIST_FOREACH(channel, &conn->channels_list, list) {
+		if (strcasecmp(channel->name, channame) == 0)
+			return channel;
+	}
+	
+	channel = xmalloczero(sizeof(struct irc_channel));
+	if (channel == NULL)
+		panic("Out of memory for new channel");
+	SLIST_APPEND(&conn->channels_list, channel, irc_channel, list);
+	channel->connection = conn;
+	strlcpy(channel->name, channame, sizeof(channel->name));
+	channel->chatter = conn->chatter;
+	chatter_add_tab(channel->chatter, NULL, conn, channel, NULL);
+
+	irc_printf(conn, "MODE %s\r\n", channel->name);
+
+	return channel;
+}
+
+void
+irc_quit_with_message(struct irc_connection *conn, char *str)
+{
+	if (str)
+		irc_printf(conn, "QUIT :%s\r\n", str);
+	else
+		irc_printf(conn, "QUIT :%s %s on a %s\r\n",
+		  PROGRAM_NAME, get_version(false), gestalt_machine_type());
+}
+
+void
+irc_part_channel(struct irc_connection *conn, struct irc_channel *channel)
+{
+	if (conn->state >= IRC_STATE_CONNECTED)
+		irc_printf(conn, "PART %s\r\n", channel->name);
+}
+
+void
+irc_dealloc_channel(struct irc_channel *channel)
+{
+	struct irc_connection *conn = channel->connection;
+	struct chatter *chatter = channel->chatter;
+	struct chatter_tab *tab;
+
+	if ((tab = chatter_find_tab(chatter, conn, channel->name))) {
+		/* clear channel first so close_tab doesn't try to part */
+		tab->channel = NULL;
+		chatter_close_tab(chatter, tab);
+	}
+	
+	if (channel->nicks)
+		xfree(&channel->nicks);
+
+	SLIST_REMOVE(&conn->channels_list, channel, irc_channel, list);
+	
+	xfree(&channel);
+}
+
+void
+irc_buffer_names(struct irc_channel *channel, char *line)
+{
+	size_t len, s;
+	
+	len = strlen(line);
+	
+	if (channel->nicks_buf_len + len >= channel->nicks_buf_size) {
+		s = (IRC_MAX_MSG_SIZE * 5) + 1;
+		channel->nicks_buf = xrealloc(channel->nicks_buf,
+		  channel->nicks_buf_size + s);
+		if (channel->nicks_buf == NULL)
+			panic("Out of memory allocating %ld+%ld bytes for more nicks",
+			  channel->nicks_buf_size, s);
+		channel->nicks_buf_size += s;
+	}
+	
+	if (channel->nicks_buf_len) {
+		channel->nicks_buf[channel->nicks_buf_len] = ' ';
+		channel->nicks_buf_len++;
+	}
+	
+	memcpy(channel->nicks_buf + channel->nicks_buf_len, line, len);
+	channel->nicks_buf_len += len;
+	channel->nicks_buf[channel->nicks_buf_len] = '\0';
+}
+
+void
+irc_parse_buffered_names(struct irc_channel *channel)
+{
+	char *nick, *tline;
+	short flags, count;
+	long start = Ticks;
+	
+	if (channel->nicks_size)
+		memset(&channel->nicks, 0,
+		  sizeof(struct irc_channel_nick) * channel->nicks_size);
+	
+	channel->nnicks = 0;
+	
+	/* get a count of nicks to pass as a hint to malloc */
+	count = 1;
+	for (tline = channel->nicks_buf; *tline != '\0'; tline++)
+		if (*tline == ' ')
+			count++;
+	
+	for (tline = channel->nicks_buf; tline != NULL; ) {
+		nick = strsep(&tline, " ");
+		
+		if (nick[0] == '@') {
+			flags = IRC_NICK_FLAG_OP;
+			nick++;
+		} else if (nick[0] == '+') {
+			flags = IRC_NICK_FLAG_VOICE;
+			nick++;
+		} else if (nick[0] == '\0') {
+			/* some servers send a trailing space */
+			break;
+		} else
+			flags = 0;
+			
+		irc_add_nick_to_channel(channel, nick, flags, count);
+	}
+	
+	xfree(&channel->nicks_buf);
+	channel->nicks_buf_size = 0;
+	channel->nicks_buf_len = 0;
+}
+
+void
+irc_add_nick_to_channel(struct irc_channel *channel, char *nick,
+  short flags, short count_hint)
+{
+	struct irc_channel_nick *anick, *cnick, *pnick;
+	size_t new_size;
+	short aidx, cidx, ret;
+	
+	if (channel->nnicks >= channel->nicks_size) {
+		if (count_hint < 10)
+			count_hint = 10;
+		new_size = channel->nicks_size + count_hint;
+		/* 15% buffer */
+		new_size += ((new_size * 100) / 666);
+		
+		channel->nicks_size = new_size;
+		channel->nicks = xreallocarray(channel->nicks,
+		  sizeof(struct irc_channel_nick), channel->nicks_size);
+		if (channel->nicks == NULL)
+			panic("Out of memory for %ld nicks (%ld bytes)",
+			  channel->nnicks,
+			  sizeof(struct irc_channel_nick) * channel->nicks_size);
+		memset(&channel->nicks[channel->nnicks], 0,
+		  sizeof(struct irc_channel_nick) *
+		  (channel->nicks_size - channel->nnicks));
+		aidx = channel->nnicks;
+	} else {
+		if (channel->nicks[channel->nnicks].nick[0] == '\0')
+			aidx = channel->nnicks;
+		else {
+			/* find an open slot */
+			for (aidx = 0; aidx < channel->nicks_size; aidx++) {
+				if (channel->nicks[aidx].nick[0] == '\0')
+					break;
+			}
+		}
+	}
+	
+	if (aidx >= channel->nicks_size)
+		panic("irc_add_nick_to_channel overflow");
+
+	channel->nnicks++;
+	anick = &channel->nicks[aidx];
+	strlcpy(anick->nick, nick, sizeof(anick->nick));
+	anick->flags = flags;
+	
+	if (channel->nnicks == 1) {
+		anick->next_nick = -1;
+		channel->first_nick = 0;
+		cidx = 0;
+	} else {
+		/* sort it in the right place by flags descending, then by nick */
+		cnick = &channel->nicks[channel->first_nick];
+		pnick = NULL;
+		cidx = 0;
+		while (cnick) {
+			if (cnick->nick[0] == '\0')
+				ret = 1;
+			else if (cnick->flags == anick->flags)
+				ret = strcasecmp(anick->nick, cnick->nick);
+			else if (anick->flags > cnick->flags)
+				ret = -1;
+			else
+				ret = 1;
+				
+			if (ret <= 0) {
+				/* new nick goes before this one */
+				if (pnick) {
+					anick->next_nick = pnick->next_nick;
+					pnick->next_nick = aidx;
+				} else {
+					anick->next_nick = channel->first_nick;
+					channel->first_nick = aidx;
+				}
+				break;
+			}
+
+			cidx++;
+			
+			if (cnick->next_nick == -1) {
+				/* end of the line */
+				cnick->next_nick = aidx;
+				anick->next_nick = -1;
+				break;
+			}
+			
+			pnick = cnick;
+			cnick = &channel->nicks[cnick->next_nick];
+		}
+	}
+	
+	if (!channel->nicks_buf_size)
+		chatter_insert_to_nick_list(channel->chatter, channel, anick,
+		  cidx);
+}
+
+void
+irc_remove_nick_from_channel(struct irc_channel *channel, char *nick)
+{
+	struct irc_channel_nick *cnick, *pnick;
+	short cidx;
+	
+	if (channel->first_nick == -1)
+		return;
+		
+	pnick = NULL;
+	cnick = &channel->nicks[channel->first_nick];
+	cidx = 0;
+	while (cnick) {
+		if (strcmp(cnick->nick, nick) != 0) {
+			pnick = cnick;
+			cidx++;
+			if (cnick->next_nick == -1)
+				return;
+			cnick = &channel->nicks[cnick->next_nick];
+			continue;
+		}
+		
+		/* connect the nick that pointed to this one and the one we point to */
+		if (pnick)
+			pnick->next_nick = cnick->next_nick;
+		else
+			channel->first_nick = cnick->next_nick;
+
+		channel->nnicks--;
+		cnick->nick[0] = '\0';
+		chatter_remove_from_nick_list(channel->chatter, channel,
+		  cnick, cidx);
+		return;
+	}
+}
+
+bool
+irc_nick_is_in_channel(struct irc_channel *channel, char *nick)
+{
+	struct irc_channel_nick *cnick, *pnick;
+	
+	if (channel->first_nick == -1)
+		return false;
+		
+	pnick = NULL;
+	cnick = &channel->nicks[channel->first_nick];
+	while (cnick) {
+		if (strcmp(cnick->nick, nick) == 0)
+			return true;
+			
+		pnick = cnick;
+		if (cnick->next_nick == -1)
+			break;
+		cnick = &channel->nicks[cnick->next_nick];
+	}
+	
+	return false;
+}
+
+void
+irc_change_user_nick(struct irc_connection *conn,
+  struct irc_channel *channel, struct irc_user *user, char *nick)
+{
+	struct irc_channel_nick *cnick;
+	short n, flags;
+	
+	if (channel && channel->first_nick > -1) {
+		/* preserve flags */
+		cnick = &channel->nicks[channel->first_nick];
+		while (cnick) {
+			if (strcmp(cnick->nick, user->nick) == 0) {
+				flags = cnick->flags;
+				break;
+			}
+			if (cnick->next_nick == -1)
+				break;
+			cnick = &channel->nicks[cnick->next_nick];
+		}
+		
+		irc_remove_nick_from_channel(channel, user->nick);
+		irc_add_nick_to_channel(channel, nick, flags, 0);
+	}
+
+	if (strcasecmp(conn->nick, user->nick) == 0) {
+		xfree(&conn->nick);
+		conn->nick_len = strlen(nick);
+		conn->nick = xstrdup(nick);
+		if (conn->nick == NULL)
+			panic("Out of memory changing nick");
+		chatter_update_titlebar(conn->chatter);
+	}
+}
+
+bool
+irc_parse_channel_mode_change(struct irc_channel *channel, char *mode,
+  char *args)
+{
+	size_t len;
+	struct irc_channel_nick *cnick;
+	char *user;
+	short n, j, flags;
+	bool add = false;
+	bool others = false;
+	
+	len = strlen(mode);
+	
+	/* mode:"+mvo-vo" args:"nick1 nick2 nick3 nick4" */
+	for (n = 0; n < len; n++) {
+		switch (mode[n]) {
+		case '+':
+			add = true;
+			break;
+		case '-':
+			add = false;
+			break;
+		case 'v':
+		case 'o':
+			user = strsep(&args, " ");
+			if (user == NULL)
+				user = args;
+				
+			cnick = &channel->nicks[channel->first_nick];
+			while (cnick) {
+				if (strcmp(cnick->nick, user) != 0) {
+					if (cnick->next_nick == -1)
+						break;
+					cnick = &channel->nicks[cnick->next_nick];
+					continue;
+				}
+				
+				flags = cnick->flags;
+				if (mode[n] == 'o') {
+					if (add)
+						flags |= IRC_NICK_FLAG_OP;
+					else
+						flags &= ~IRC_NICK_FLAG_OP;
+				} else if (mode[n] == 'v') {
+					if (add)
+						flags |= IRC_NICK_FLAG_VOICE;
+					else
+						flags &= ~IRC_NICK_FLAG_VOICE;
+				}
+				
+				irc_remove_nick_from_channel(channel, cnick->nick);
+				/* cnick is probably invalid now */
+				irc_add_nick_to_channel(channel, user, flags, 0);
+				break;
+			}
+
+			break;
+		default:
+			/* some other channel mode */
+			others = true;
+			break;
+		}
+	}
+	
+	return others;
+}
+
+void
+irc_do_mode_to_users(struct irc_connection *conn, char *channel_name,
+  char *mode, char *nicks)
+{
+#define MAX_MODES_AT_ONCE 4
+	/* assume we can only do 4 at a time */
+	char modes[(2 * MAX_MODES_AT_ONCE) + 1];
+	char mnicks[((member_size(struct irc_user, nick) + 1) *
+	  MAX_MODES_AT_ONCE) + 1];
+	char *nick;
+	short count;
+	
+	/* TODO: support +b by looking up user in nick table for hostmask */
+
+	modes[0] = '\0';
+	mnicks[0] = '\0';
+	count = 0;
+	
+	while (nicks != NULL) {
+		strlcat(modes, mode, sizeof(modes));
+		
+		nick = strsep(&nicks, " ");
+		strlcat(mnicks, nick, sizeof(mnicks));
+		count++;
+		
+		if (nicks != NULL && count != MAX_MODES_AT_ONCE)
+			strlcat(mnicks, " ", sizeof(mnicks));
+		
+		if (nicks == NULL || count == 4) {
+			irc_printf(conn, "MODE %s %s %s\r\n", channel_name, modes,
+			  mnicks);
+			mnicks[0] = '\0';
+			modes[0] = '\0';
+			count = 0;
+		}
+	}
+}

@@ -1,0 +1,8 @@
+build/
+dist/
+# Apple's MacTCP interface files must not be published; they come from the
+# Retro68 toolchain (Apple's Universal Interfaces, installed locally).
+MacTCP.h
+AddressXlation.h
+dnr.c
+dnr.h
