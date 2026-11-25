@@ -365,13 +365,11 @@ handle_menu(long menu_id)
 		}
 		default:
 			if (LoWord(menu_id) >= WINDOW_MENU_N_ID) {
-				for (n = 0; n < nfocusables; n++) {
-					if (focusables[n]->id == LoWord(menu_id) -
-					  WINDOW_MENU_N_ID) {
-						focusable_show(focusables[n]);
-						break;
-					}
-				}
+				/* MacIRC: items follow the list of chat windows */
+				struct chatter *w =
+				  chatter_for_window_item(LoWord(menu_id));
+				if (w != NULL)
+					focusable_show(w->focusable);
 				ret = true;
 			}
 		}

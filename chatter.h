@@ -94,6 +94,7 @@ struct chatter {
 	SLIST_ENTRY(chatter) list;	/* MacIRC: all chat windows */
 	bool child;			/* MacIRC: a channel or private chat window */
 	bool closing;			/* MacIRC: its close box is closing it */
+	char menu_title[64];		/* MacIRC: its Window menu item */
 	struct focusable *focusable;
 	WindowPtr win;
 	BitMap shadow;
@@ -139,6 +140,8 @@ struct chatter_tab * chatter_add_tab(struct chatter *chatter,
   struct irc_channel *channel, char *query_nick);
 void chatter_close_tab(struct chatter *chatter, struct chatter_tab *tab);
 void chatter_handle_key(struct chatter *chatter, EventRecord *event);
+void chatter_rebuild_window_menu(void);
+struct chatter * chatter_for_window_item(short item);
 struct chatter_tab * chatter_find_tab(struct chatter *chatter,
   struct irc_connection *conn, char *dest_tab);
 

@@ -50,7 +50,7 @@ inputline_init(void)
 	bounds = screenBits.bounds;
 	bounds.left += 4;
 	bounds.right -= 4;
-	bounds.bottom -= 4;
+	bounds.bottom -= 34;     /* above the Control Strip */
 	bounds.top = bounds.bottom - IL_HEIGHT;
 	il.win = NewWindow(0L, &bounds, "\pInput Line", true, noGrowDocProc,
 	  (WindowPtr)-1L, false, 0);

@@ -156,11 +156,10 @@ chatter_new_window(bool child)
 	chatter_update_menu(focusable);
 	chatter_draw_tab_bar(chatter);
 	
-	snprintf(title, sizeof(title), "Disconnected");
-	CtoPstr(title);
-	InsMenuItem(window_menu, title, WINDOW_MENU_N_ID + focusable->id);
+	strlcpy(chatter->menu_title, "Disconnected", sizeof(chatter->menu_title));
 	  
 	SLIST_APPEND(&chatters_list, chatter, chatter, list);
+	chatter_rebuild_window_menu();
 	return chatter;
 }
 
@@ -566,8 +565,6 @@ chatter_close(struct focusable *focusable)
 		return false;
 	}
 
-	DelMenuItem(window_menu, WINDOW_MENU_N_ID + focusable->id);
-
 	/* MacIRC: this connection's private chat windows close with it (its
 	   channel windows close as its channels are freed, below) */
 	{
@@ -594,6 +591,7 @@ chatter_close(struct focusable *focusable)
 		xfree(&chatter->shadow.baseAddr);
 	
 	SLIST_REMOVE(&chatters_list, chatter, chatter, list);
+	chatter_rebuild_window_menu();
 	DisposeWindow(focusable->win);
 	
 	return true;
@@ -615,8 +613,8 @@ chatter_dispose_window(struct chatter *chatter, bool from_close)
 		SLIST_REMOVE(&chatter->tabs_list, tab, chatter_tab, list);
 		xfree(&tab);
 	}
-	DelMenuItem(window_menu, WINDOW_MENU_N_ID + focusable->id);
 	SLIST_REMOVE(&chatters_list, chatter, chatter, list);
+	chatter_rebuild_window_menu();
 	if (chatter->input_te)
 		TEDispose(chatter->input_te);
 	if (chatter->shadow.baseAddr)
@@ -671,9 +669,48 @@ chatter_update_titlebar(struct chatter *chatter)
 	if (strcmp((char *)&curtitle, title) != 0)
 		SetWTitle(chatter->win, CtoPstr(title));
 
-	CtoPstr(menu_title);
-	SetItem(window_menu, WINDOW_MENU_N_ID + chatter->focusable->id,
-	  menu_title);
+	if (strcmp(chatter->menu_title, menu_title) != 0) {
+		strlcpy(chatter->menu_title, menu_title,
+		  sizeof(chatter->menu_title));
+		chatter_rebuild_window_menu();
+	}
+}
+
+/* MacIRC: the Window menu lists every chat window, in the order they were
+   opened, after "Hide Windows" and a line. Rebuilt whenever one opens,
+   closes or changes title, so items and windows can't get out of step. */
+void
+chatter_rebuild_window_menu(void)
+{
+	struct chatter *w;
+	short n;
+	Str255 t;
+
+	for (n = CountMItems(window_menu); n >= WINDOW_MENU_N_ID; n--)
+		DelMenuItem(window_menu, n);
+	n = WINDOW_MENU_N_ID;
+	SLIST_FOREACH(w, &chatters_list, list) {
+		/* append a placeholder, then set the real text, so characters
+		   like ( ; / ! in titles aren't read as menu commands */
+		AppendMenu(window_menu, "\px");
+		t[0] = strlen(w->menu_title);
+		memcpy(t + 1, w->menu_title, t[0]);
+		SetMenuItemText(window_menu, n++, t);
+	}
+}
+
+/* MacIRC: the chat window for Window menu item `item` */
+struct chatter *
+chatter_for_window_item(short item)
+{
+	struct chatter *w;
+	short n = WINDOW_MENU_N_ID;
+
+	SLIST_FOREACH(w, &chatters_list, list) {
+		if (n++ == item)
+			return w;
+	}
+	return NULL;
 }
 
 void
