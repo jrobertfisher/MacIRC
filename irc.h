@@ -105,7 +105,7 @@ struct irc_connection {
 	unsigned long send_clock;	/* ticks: when the last line "ends" */
 	/* MacIRC: the notify list (Settings > Lists) */
 	bool has_monitor;		/* the server does MONITOR (005) */
-	bool ison_pending;		/* our ISON is out: its reply is ours */
+	short ison_pending;		/* our ISONs out: their replies are ours */
 	unsigned long ison_next;	/* ticks: when to ask again */
 	char notify_online[LISTS_LEN];	/* who's on, as last seen */
 	/* MacIRC: reconnecting after a drop */

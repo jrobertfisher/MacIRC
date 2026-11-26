@@ -595,7 +595,7 @@ irc_notify_poll(struct irc_connection *conn)
 			strlcat(nicks, " ", sizeof(nicks));
 		strlcat(nicks, e, sizeof(nicks));
 	}
-	conn->ison_pending = true;
+	conn->ison_pending++;
 	irc_printf(conn, "ISON %s\r\n", nicks);
 }
 
@@ -606,7 +606,7 @@ irc_notify_ison(struct irc_connection *conn, const char *online)
 	char e[64];
 	const char *p;
 
-	conn->ison_pending = false;
+	conn->ison_pending--;
 	for (p = online; (p = lists_next(p, e, sizeof(e))) != NULL; )
 		if (!lists_contains(conn->notify_online, e)) {
 			chatter_printf(conn->chatter, conn, NULL,
@@ -1231,7 +1231,8 @@ irc_process_server(struct irc_connection *conn)
 				sounds_event(SND_JOIN);
 			}
 			if (!(settings.ignores & IGNORE_JOINS))
-				chatter_printf(channel->chatter, conn, msg.arg[0],
+				chatter_printf(channel ? channel->chatter :
+				  conn->chatter, conn, msg.arg[0],
 				  "$B*** %s ($0%s@%s$B)$0 has joined $B%s$0",
 				  user->nick, user->username, user->hostname, msg.arg[0]);
 			return true;
@@ -2333,6 +2334,7 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 	  strncasecmp(str, "/server ", 8) == 0) {
 		struct irc_connection *new;
 		struct chatter_tab *tab;
+		struct chatter *w;
 		char *autojoin = NULL;
 		size_t len;
 		
@@ -2341,12 +2343,14 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		if (strcasecmp(arg0, "server") == 0 && str == NULL)
 			goto not_enough_params;
 
-		/* build a new list of autojoin channels based on what's joined */
+		/* build a new list of autojoin channels based on what's joined
+		   (MacIRC: from every window, channels having their own) */
 		len = 0;
-		SLIST_FOREACH(tab, &conn->chatter->tabs_list, list) {
-			if (tab->conn == conn && tab->channel)
-				len += strlen(tab->channel->name) + 1;
-		}
+		SLIST_FOREACH(w, &chatters_list, list)
+			SLIST_FOREACH(tab, &w->tabs_list, list) {
+				if (tab->conn == conn && tab->channel)
+					len += strlen(tab->channel->name) + 1;
+			}
 		if (len) {
 			autojoin = xmalloc(len);
 			if (autojoin == NULL) {
@@ -2355,13 +2359,14 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 				return;
 			}
 			autojoin[0] = '\0';
-			SLIST_FOREACH(tab, &conn->chatter->tabs_list, list) {
-				if (tab->conn == conn && tab->channel) {
-					if (autojoin[0])
-						strlcat(autojoin, ",", len);
-					strlcat(autojoin, tab->channel->name, len);
+			SLIST_FOREACH(w, &chatters_list, list)
+				SLIST_FOREACH(tab, &w->tabs_list, list) {
+					if (tab->conn == conn && tab->channel) {
+						if (autojoin[0])
+							strlcat(autojoin, ",", len);
+						strlcat(autojoin, tab->channel->name, len);
+					}
 				}
-			}
 		}
 		
 		new = irc_connect(conn->chatter, str ? str : conn->hostname,
@@ -2376,17 +2381,30 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 			if (conn->state == IRC_STATE_CONNECTED)
 				irc_close_connection(conn);
 
-			SLIST_FOREACH(tab, &conn->chatter->tabs_list, list) {
-				if (tab->conn == conn)
-					tab->conn = new;
-			}
+			/* MacIRC: every window's tabs, not just the server
+			   window's (a channel's window would keep the old,
+			   freed, connection) */
+			SLIST_FOREACH(w, &chatters_list, list)
+				SLIST_FOREACH(tab, &w->tabs_list, list) {
+					if (tab->conn == conn)
+						tab->conn = new;
+				}
 
-			/* move channels to new connection */
-			SLIST_FOREACH(channel, &conn->channels_list, list)
+			/* move channels to new connection (MacIRC: into its
+			   list, with no one in them until the server says who's
+			   there on rejoining) */
+			while ((channel = SLIST_FIRST(&conn->channels_list))) {
+				SLIST_REMOVE_HEAD(&conn->channels_list, list);
 				channel->connection = new;
-			
-			/* otherwise irc_dealloc_connection will take them out */
-			SLIST_INIT(&conn->channels_list);
+				if (channel->nicks)
+					xfree(&channel->nicks);
+				channel->nnicks = channel->nicks_size = 0;
+				channel->first_nick = 0;
+				channel->mode[0] = '\0';
+				SLIST_APPEND(&new->channels_list, channel, irc_channel,
+				  list);
+			}
+			userlist_changed();
 		
 			irc_dealloc_connection(conn);
 			
