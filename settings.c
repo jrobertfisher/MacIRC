@@ -323,11 +323,11 @@ settings_save(struct settings *tsettings)
 		for (i = 0; i < MAX_SERVERS; i++)
 			pw_save(out.servers[i].password,
 			  sizeof(out.servers[i].password), SECRET_SERVER,
-			  out.servers[i].host, NULL, !out.no_keychain);
+			  out.servers[i].host, NULL, !(out.options & OPT_NO_KEYCHAIN));
 		for (i = 0; i < MAX_OPERS; i++)
 			pw_save(out.opers[i].password,
 			  sizeof(out.opers[i].password), SECRET_OPER,
-			  out.opers[i].host, out.opers[i].name, !out.no_keychain);
+			  out.opers[i].host, out.opers[i].name, !(out.options & OPT_NO_KEYCHAIN));
 		FSWrite(pb.ioParam.ioRefNum, &len, &out);
 		memset(&out, 0, sizeof(out));
 	}

@@ -84,8 +84,10 @@ struct settings {
 	unsigned char mirc_colors;	/* show mIRC colors and formatting */
 	unsigned char nick_colors;	/* each nick its own color */
 	char font_name[32];		/* blank: Geneva */
-	unsigned char no_keychain;	/* Servers: passwords in MacIRC's own
-					   encrypted file, not the Keychain */
+	unsigned char options;		/* OPT_ below */
+#define OPT_NO_KEYCHAIN	0x01	/* Servers: passwords in MacIRC's own
+				   encrypted file, not the Keychain */
+#define OPT_DEBUG_LOG	0x02	/* Interface: write debug.log */
 	short font_size;
 	RGBColor col_own, col_other, col_priv, col_event;
 	unsigned char ask_quit;		/* File > Quit asks for a farewell */

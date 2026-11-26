@@ -2,11 +2,6 @@ cmake_minimum_required(VERSION 3.15)
 project(MacIRC C)
 
 set(CMAKE_C_STANDARD 99)
-option(MACIRC_DEBUG "write MacIRC Debug Log" OFF)
-if(MACIRC_DEBUG)
-    add_compile_definitions(MACIRC_DEBUG)
-endif()
-
 # mbedTLS (MacShell's fork) with MacIRC's settings, in 68020 code: TLS needs
 # 32-bit multiply, and MacIRC checks for a 68020 before using it
 add_compile_definitions("MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/macirc_mbedtls_config.h\"")

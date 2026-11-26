@@ -9,7 +9,7 @@
  * and the receiver answers with its own address, port and the token.
  * DCC CHAT works the same way, with "chat" in place of the file and size.
  *
- * Received files go in the "MacIRC Downloads" folder next to MacIRC;
+ * Received files go in the "Downloads" folder next to MacIRC;
  * MacBinary (.bin) files are unpacked there. Sent files that have a
  * resource fork go as MacBinary, so they arrive whole on another Mac.
  *
@@ -284,7 +284,7 @@ our_ip(void)
 
 /* --- files -------------------------------------------------------------- */
 
-/* the "MacIRC Downloads" folder next to MacIRC (made if needed) */
+/* the "Downloads" folder next to MacIRC (made if needed) */
 static bool
 downloads_folder(short *vref, long *dirid)
 {
@@ -300,11 +300,11 @@ downloads_folder(short *vref, long *dirid)
 	if (GetProcessInformation(&psn, &info) != noErr)
 		return false;
 	memset(&pb, 0, sizeof(pb));
-	pb.dirInfo.ioNamePtr = (StringPtr)"\pMac#IRC Downloads";
+	pb.dirInfo.ioNamePtr = (StringPtr)"\pDownloads";
 	pb.dirInfo.ioVRefNum = app.vRefNum;
 	pb.dirInfo.ioDrDirID = app.parID;
 	if (PBGetCatInfoSync(&pb) != noErr) {
-		if (DirCreate(app.vRefNum, app.parID, "\pMac#IRC Downloads",
+		if (DirCreate(app.vRefNum, app.parID, "\pDownloads",
 		  &newdir) != noErr)
 			return false;
 		*vref = app.vRefNum;
@@ -656,7 +656,7 @@ connected(struct dcc *d)
 	d->started = TickCount();
 	if (d->type == T_GET) {
 		if (!downloads_folder(&vref, &dirid)) {
-			finish(d, S_FAILED, "Can't make the Mac#IRC Downloads folder");
+			finish(d, S_FAILED, "Can't make the Downloads folder");
 			return;
 		}
 		unique_spec(vref, dirid, d->name, &d->spec);

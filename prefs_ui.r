@@ -57,10 +57,11 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 231, 70, 247, 252 }, StaticText { disabled, "Private messages" };
     { 230, 262, 248, 292 }, UserItem { enabled };
     { 231, 300, 247, 482 }, StaticText { disabled, "Joins, parts and events" };
-    { 262, 32, 280, 476 }, CheckBox { enabled, "Show mIRC colors and formatting" };
-    { 280, 32, 298, 476 }, CheckBox { enabled, "Give each nick its own color" };
-    { 308, 20, 324, 476 }, StaticText { disabled, "Quitting" };
-    { 330, 32, 348, 476 }, CheckBox { enabled, "Ask for a farewell message when I quit" };
+    { 256, 32, 274, 476 }, CheckBox { enabled, "Show mIRC colors and formatting" };
+    { 274, 32, 292, 476 }, CheckBox { enabled, "Give each nick its own color" };
+    { 302, 20, 318, 476 }, StaticText { disabled, "Other" };
+    { 322, 32, 340, 476 }, CheckBox { enabled, "Ask for a farewell message when I quit" };
+    { 340, 32, 358, 476 }, CheckBox { enabled, "Write a debug log (\"debug.log\", next to Mac#IRC)" };
     { 48, 20, 66, 476 }, CheckBox { enabled, "Play sounds" };
     { 68, 38, 84, 476 }, StaticText { disabled, "Choosing a sound plays it. Your own sounds can go in the \"Sounds\" folder next to Mac#IRC." };
     { 93, 32, 111, 210 }, CheckBox { enabled, "Private message" };
@@ -82,7 +83,7 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 48, 20, 66, 476 }, CheckBox { enabled, "Passive DCC (recommended)" };
     { 68, 38, 116, 476 }, StaticText { disabled, "Behind a home router, people can't connect to your Mac. With passive DCC, your Mac connects to them instead. Turn off only if your router forwards a port to this Mac." };
     { 124, 20, 142, 476 }, CheckBox { enabled, "Accept files without asking" };
-    { 148, 38, 180, 476 }, StaticText { disabled, "Files are saved in the \"Mac#IRC Downloads\" folder, next to Mac#IRC. MacBinary files are unpacked." };
+    { 148, 38, 180, 476 }, StaticText { disabled, "Files are saved in the \"Downloads\" folder, next to Mac#IRC. MacBinary files are unpacked." };
     { 46, 20, 62, 476 }, StaticText { disabled, "Answer these requests from other people:" };
     { 66, 32, 84, 476 }, CheckBox { enabled, "VERSION: which IRC program and Mac I use" };
     { 84, 32, 102, 476 }, CheckBox { enabled, "PING: lets people time the connection to me" };

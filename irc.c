@@ -654,6 +654,7 @@ irc_printf(struct irc_connection *conn, const char *format, ...)
 		buf[len - 1] = '\0';
 	}
 	
+	dlog_irc(conn->hostname, true, buf, len);	/* MacIRC */
 	irc_send(conn, buf, len);
 	
 	return len;
@@ -794,6 +795,7 @@ irc_process_server(struct irc_connection *conn)
 	line = irc_get_line(conn, &size);
 	if (size == 0 || line == NULL)
 		return false;
+	dlog_irc(conn->hostname, false, line, size);	/* MacIRC */
 	
 	memset(&msg, 0, sizeof(msg));
 		

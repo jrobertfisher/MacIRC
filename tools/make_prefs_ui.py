@@ -95,13 +95,15 @@ for i, (n, label) in enumerate((('COL_OWN', 'My messages'),
     x, y = 32 + col * 230, TOP + 164 + row * 26
     add(n, t, 'UserItem', (y, x, y + 18, x + 30))
     add(n + '_LABEL', t, 'StaticText', (y + 1, x + 38, y + 17, x + 220), label)
-add('MIRC_COLORS', t, 'CheckBox', (TOP + 222, 32, TOP + 240, W - 24),
+add('MIRC_COLORS', t, 'CheckBox', (TOP + 216, 32, TOP + 234, W - 24),
     'Show mIRC colors and formatting')
-add('NICK_COLORS', t, 'CheckBox', (TOP + 240, 32, TOP + 258, W - 24),
+add('NICK_COLORS', t, 'CheckBox', (TOP + 234, 32, TOP + 252, W - 24),
     'Give each nick its own color')
-heading('QUIT_HEAD', t, TOP + 268, 'Quitting')
-add('ASK_QUIT', t, 'CheckBox', (TOP + 290, 32, TOP + 308, W - 24),
+heading('OTHER_HEAD', t, TOP + 262, 'Other')
+add('ASK_QUIT', t, 'CheckBox', (TOP + 282, 32, TOP + 300, W - 24),
     'Ask for a farewell message when I quit')
+add('DEBUG_LOG', t, 'CheckBox', (TOP + 300, 32, TOP + 318, W - 24),
+    'Write a debug log ("debug.log", next to Mac#IRC)')
 
 # --- Sounds
 t = 'Sounds'
@@ -124,7 +126,7 @@ add('DCC_PASSIVE_NOTE', t, 'StaticText', (TOP + 28, 38, TOP + 76, W - 24),
 add('DCC_AUTO', t, 'CheckBox', (TOP + 84, 20, TOP + 102, W - 24),
     'Accept files without asking')
 add('DCC_FOLDER_NOTE', t, 'StaticText', (TOP + 108, 38, TOP + 140, W - 24),
-    'Files are saved in the "Mac#IRC Downloads" folder, next to Mac#IRC. '
+    'Files are saved in the "Downloads" folder, next to Mac#IRC. '
     'MacBinary files are unpacked.')
 
 # --- CTCP
