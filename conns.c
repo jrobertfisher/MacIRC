@@ -7,6 +7,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include <LowMem.h>
 #include "stdint.h"
 #include "conns.h"
 #include "chatter.h"
@@ -26,6 +27,7 @@ static struct {
 	WindowPtr win;
 	ControlHandle connect, disconnect, reconnect, show;
 	short selected;
+	bool color;			/* a color window (Color QuickDraw) */
 	unsigned long last_draw;
 	char last_state[200];		/* to redraw only when it changes */
 } cw;
@@ -123,8 +125,10 @@ draw_rows(void)
 		if (r.top >= lr.bottom)
 			break;
 		describe(c, l1, l2, sizeof(l1));
-		if (n == cw.selected) {
-			RGBColor sel = { 0xCCCC, 0xCCCC, 0xFFFF };
+		if (n == cw.selected && cw.color) {
+			/* the highlight color from the Appearance control panel */
+			RGBColor sel;
+			LMGetHiliteRGB(&sel);
 			RGBForeColor(&sel);
 			PaintRect(&r);
 			RGBForeColor(&black);
@@ -151,6 +155,8 @@ draw_rows(void)
 		RGBForeColor(&black);
 		MoveTo(r.left, r.bottom - 1);
 		LineTo(r.right, r.bottom - 1);
+		if (n == cw.selected && !cw.color)
+			InvertRect(&r);		/* black and white */
 	}
 	if (total == 0) {
 		MoveTo(lr.left + 8, lr.top + 16);
@@ -354,8 +360,17 @@ conns_init(void)
 		return;
 	SetRect(&bounds, 80, 100, 460, 260);
 	winpos_get("connections", &bounds);
-	cw.win = NewWindow(0L, &bounds, "\pConnections", false,
-	  documentProc, (WindowPtr)-1L, true, 0);
+	{
+		long qd;
+		cw.color = Gestalt(gestaltQuickdrawVersion, &qd) == noErr &&
+		  qd >= gestalt8BitQD;
+	}
+	if (cw.color)
+		cw.win = NewCWindow(0L, &bounds, "\pConnections", false,
+		  documentProc, (WindowPtr)-1L, true, 0);
+	else
+		cw.win = NewWindow(0L, &bounds, "\pConnections", false,
+		  documentProc, (WindowPtr)-1L, true, 0);
 	if (cw.win == NULL)
 		return;
 	SetPort(cw.win);
