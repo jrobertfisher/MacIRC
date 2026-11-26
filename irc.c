@@ -2394,6 +2394,9 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		} else {
 			/* just keep the old one */
 			irc_dealloc_connection(new);
+			/* MacIRC: trying again after a drop: later, then */
+			if (conn->reconnects > 0)
+				irc_schedule_reconnect(conn);
 		}
 		
 		return;
