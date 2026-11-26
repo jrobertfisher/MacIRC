@@ -9,6 +9,8 @@ option(MACIRC_DEBUG "write debug.log" OFF)
 if(MACIRC_DEBUG)
     add_compile_definitions(MACIRC_DEBUG)
 endif()
+# source paths in the program (assertions) as "./...", not where it was built
+add_compile_options("-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
 add_compile_definitions("MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/macirc_mbedtls_config.h\"")
 set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
@@ -33,7 +35,9 @@ add_application(MacIRC
 # the application is called "Mac#IRC" on the Mac (a CMake target can't be)
 add_custom_command(TARGET MacIRC_APPL POST_BUILD
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/mb_rename.py
-        ${CMAKE_CURRENT_BINARY_DIR}/MacIRC.bin "Mac#IRC")
+        ${CMAKE_CURRENT_BINARY_DIR}/MacIRC.bin "Mac#IRC"
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/scrub_paths.py
+        ${CMAKE_CURRENT_BINARY_DIR}/MacIRC.bin)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/macirc.r.rsrc.bin APPEND
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/prefs_ui.r ${CMAKE_CURRENT_SOURCE_DIR}/icons.r)
 # THINK C included the whole Toolbox in every file; macheaders.h does the

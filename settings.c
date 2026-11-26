@@ -169,6 +169,17 @@ scramble(char *pw, size_t size, bool hide)
 	}
 }
 
+/* what a server's password is kept under ("address:port"; blank for an
+   unused entry) */
+static void
+pw_server_key(const struct server_entry *s, char *key, size_t size)
+{
+	if (s->host[0])
+		server_key(key, size, s->host, s->port);
+	else
+		key[0] = '\0';
+}
+
 /* a password field, read from the file: fetched from the Keychain or the
    encrypted file (or unscrambled, if it's in the older form) */
 static void
@@ -255,10 +266,13 @@ settings_load(void)
 	
 	{
 		short i;
-		for (i = 0; i < MAX_SERVERS; i++)
+		char key[80];
+		for (i = 0; i < MAX_SERVERS; i++) {
+			pw_server_key(&tsettings.servers[i], key, sizeof(key));
 			pw_load(tsettings.servers[i].password,
 			  sizeof(tsettings.servers[i].password), SECRET_SERVER,
-			  tsettings.servers[i].host, NULL);
+			  key, NULL);
+		}
 		for (i = 0; i < MAX_OPERS; i++)
 			pw_load(tsettings.opers[i].password,
 			  sizeof(tsettings.opers[i].password), SECRET_OPER,
@@ -323,11 +337,14 @@ settings_save(struct settings *tsettings)
 		/* MacIRC: write a copy with the passwords scrambled */
 		static struct settings out;
 		short i;
+		char key[80];
 		out = *tsettings;
-		for (i = 0; i < MAX_SERVERS; i++)
+		for (i = 0; i < MAX_SERVERS; i++) {
+			pw_server_key(&out.servers[i], key, sizeof(key));
 			pw_save(out.servers[i].password,
 			  sizeof(out.servers[i].password), SECRET_SERVER,
-			  out.servers[i].host, NULL, !(out.options & OPT_NO_KEYCHAIN));
+			  key, NULL, !(out.options & OPT_NO_KEYCHAIN));
+		}
 		for (i = 0; i < MAX_OPERS; i++)
 			pw_save(out.opers[i].password,
 			  sizeof(out.opers[i].password), SECRET_OPER,
