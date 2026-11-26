@@ -527,9 +527,12 @@ chatter_focus_tab(struct chatter *chatter, struct chatter_tab *tab)
 	DrawControls(chatter->win);
 	dlog("focus: tab bar");
 	chatter_draw_tab_bar(chatter);
-	chatter_update_titlebar(chatter);	/* MacIRC: the tab's server */
 	dlog("focus: reveal");
 	chatter_reveal_shadow(chatter);
+	/* MacIRC: the tab's server in the title; only once drawing is back
+	   on screen (the Window Manager places the title by the port) */
+	if (chatter->shadow_refcnt == 0)
+		chatter_update_titlebar(chatter);
 	dlog("focus: menu");
 	if (chatter->focusable)
 		chatter_update_menu(chatter->focusable);
@@ -1952,6 +1955,8 @@ chatter_close_tab(struct chatter *chatter, struct chatter_tab *tab)
 		chatter_focus_tab(chatter, next_tab);
 	
 	chatter_reveal_shadow(chatter);
+	if (chatter->shadow_refcnt == 0)
+		chatter_update_titlebar(chatter);
 }
 
 void
