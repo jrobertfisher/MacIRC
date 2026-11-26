@@ -149,9 +149,10 @@ for i in range(12):
     x, y = 24 + col * 230, TOP + 28 + row * 26
     add('FKEY_%d_LABEL' % i, t, 'StaticText', (y, x, y + 16, x + 30), 'F%d:' % (i + 1))
     add('FKEY_%d' % i, t, 'EditText', (y, x + 36, y + 16, x + 216))
-add('KEYS_NOTE', t, 'StaticText', (TOP + 192, 24, TOP + 240, W - 24),
+add('KEYS_NOTE', t, 'StaticText', (TOP + 192, 24, TOP + 256, W - 24),
     'Separate commands with ;   $nick is the person selected in the Users '
-    'window, $chan the front channel.   e.g. /whois $nick')
+    'window, $chan the front channel.   e.g. /whois $nick\r'
+    'No function keys?  \x111 to \x119 are F1 to F9, and \x110 is F10.')
 
 # the panel's frame: last, so clicks find the items drawn on it first
 add('PANEL', None, 'UserItemOff', (31, 8, H - 40, W - 8))
@@ -216,7 +217,10 @@ def rez_items(lst, with_tab=True):
 
 
 def esc(s):
-    return s.replace('"', '\\"')
+    """a Rez string: quotes escaped, control characters (the command key's
+    symbol, line breaks) as \\0xNN"""
+    s = s.replace('\\', '\\\\').replace('"', '\\"')
+    return ''.join('\\0x%02X' % ord(c) if ord(c) < 32 else c for c in s)
 
 
 for lst in (items,):

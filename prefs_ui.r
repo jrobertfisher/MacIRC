@@ -117,7 +117,7 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 172, 290, 188, 470 }, EditText { enabled, "" };
     { 198, 254, 214, 284 }, StaticText { disabled, "F12:" };
     { 198, 290, 214, 470 }, EditText { enabled, "" };
-    { 232, 24, 280, 476 }, StaticText { disabled, "Separate commands with ;   $nick is the person selected in the Users window, $chan the front channel.   e.g. /whois $nick" };
+    { 232, 24, 296, 476 }, StaticText { disabled, "Separate commands with ;   $nick is the person selected in the Users window, $chan the front channel.   e.g. /whois $nick\0x0DNo function keys?  \0x111 to \0x119 are F1 to F9, and \0x110 is F10." };
     { 31, 8, 364, 492 }, UserItem { disabled }
 } };
 

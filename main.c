@@ -172,7 +172,7 @@ main(void)
 		case autoKey:
 			key = event.message & charCodeMask;
 			if (event.what == keyDown && fkeys_key(&event))
-				break;		/* MacIRC: F1-F12 */
+				break;		/* MacIRC: F1-F12, cmd-1 to cmd-0 */
 			if ((event.modifiers & cmdKey) != 0 &&
 			  handle_menu(MenuKey(key)) == true)
 				break;

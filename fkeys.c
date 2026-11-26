@@ -1,5 +1,6 @@
 /*
- * MacIRC: function keys F1-F12. Each sends its text from File > Settings >
+ * MacIRC: function keys F1-F12 (and cmd-1 to cmd-0 for F1-F10, for
+ * keyboards without them). Each sends its text from File > Settings >
  * Keys to the front chat window, as if typed there: commands separated by
  * ";", with $nick (the person selected in the Users window) and $chan (the
  * front channel) filled in.
@@ -51,25 +52,46 @@ expand(const char *src, char *out, size_t size, const char *nick,
 bool
 fkeys_key(EventRecord *event)
 {
-	struct chatter *c;
-	struct chatter_tab *tab;
 	unsigned char code = (event->message & keyCodeMask) >> 8;
-	char buf[sizeof(settings.fkeys[0]) * 2], line[200], *p, *cmd;
-	const char *nick, *chan;
+	char key = event->message & charCodeMask;
 	short i;
 
-	if ((event->message & charCodeMask) != kFunctionKeyCharCode)
-		return false;
-	for (i = 0; i < NFKEYS; i++)
-		if (fkey_codes[i] == code)
-			break;
-	if (i == NFKEYS || settings.fkeys[i][0] == '\0')
-		return false;
+	if (event->modifiers & cmdKey) {
+		/* for keyboards without function keys: cmd-1 to cmd-9 are
+		   F1-F9, cmd-0 is F10 */
+		if (key < '0' || key > '9')
+			return false;
+		i = key == '0' ? 9 : key - '1';
+	} else {
+		if (key != kFunctionKeyCharCode)
+			return false;
+		for (i = 0; i < NFKEYS; i++)
+			if (fkey_codes[i] == code)
+				break;
+		if (i == NFKEYS)
+			return false;
+	}
+	if (settings.fkeys[i][0] == '\0')
+		return (event->modifiers & cmdKey) != 0;	/* nothing set */
+	fkeys_run(i);
+	return true;
+}
+
+void
+fkeys_run(short i)
+{
+	struct chatter *c;
+	struct chatter_tab *tab;
+	char buf[sizeof(settings.fkeys[0]) * 2], line[200], *p, *cmd;
+	const char *nick, *chan;
+
+	if (i < 0 || i >= NFKEYS || settings.fkeys[i][0] == '\0')
+		return;
 
 	c = inputline_target();
 	if (c == NULL || (tab = c->current_tab) == NULL || tab->conn == NULL) {
 		SysBeep(10);
-		return true;
+		return;
 	}
 	nick = userlist_selected_nick();
 	if (nick == NULL)
@@ -78,7 +100,7 @@ fkeys_key(EventRecord *event)
 	if ((strstr(settings.fkeys[i], "$nick") && nick[0] == '\0') ||
 	  (strstr(settings.fkeys[i], "$chan") && chan[0] == '\0')) {
 		SysBeep(10);		/* nobody selected, or not a channel */
-		return true;
+		return;
 	}
 
 	expand(settings.fkeys[i], buf, sizeof(buf), nick, chan);
@@ -92,5 +114,4 @@ fkeys_key(EventRecord *event)
 		irc_process_input(tab->conn, tab->channel,
 		  tab->query_nick[0] ? tab->query_nick : NULL, line);
 	}
-	return true;
 }
