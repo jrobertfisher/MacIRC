@@ -300,7 +300,7 @@ show_connect_dialog(void)
 void
 do_connect(struct server_entry *s)
 {
-	chatter_init(s->host, s->port, s->password, settings.nick,
+	chatter_init(s->host, s->port, settings_pw(s->password), settings.nick,
 	  settings.ident, settings.realname, s->hide_motd, s->channels,
 	  s->tls);
 }

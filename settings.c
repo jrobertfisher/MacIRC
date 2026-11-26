@@ -25,6 +25,7 @@
 #include <time.h>
 
 #include "settings.h"
+#include "secret.h"
 #include "util.h"
 
 /*
@@ -168,6 +169,54 @@ scramble(char *pw, size_t size, bool hide)
 	}
 }
 
+/* a password field, read from the file: fetched from the Keychain or the
+   encrypted file (or unscrambled, if it's in the older form) */
+static void
+pw_load(char *field, size_t size, char kind, const char *host,
+  const char *account)
+{
+	char pw[64];
+	char where = field[0];
+
+	if (where == PW_MARK) {
+		scramble(field, size, false);
+		return;
+	}
+	if (where != SECRET_IN_KEYCHAIN && where != SECRET_IN_FILE)
+		return;
+	if (host[0] && secret_get(where, kind, host, account, pw, sizeof(pw))) {
+		strlcpy(field, pw, size);
+		memset(pw, 0, sizeof(pw));
+	} else {
+		/* not now: just where it is, kept for next time */
+		memset(field, 0, size);
+		field[0] = where;
+	}
+}
+
+/* a password field, for the file: kept in the Keychain or the encrypted
+   file, with just where in the field (or scrambled, on a 68000) */
+static void
+pw_save(char *field, size_t size, char kind, const char *host,
+  const char *account)
+{
+	char where;
+
+	if (settings_pw_unavailable(field))
+		return;				/* couldn't fetch it: as it was */
+	if (field[0] == '\0') {
+		if (host[0])
+			secret_delete(kind, host, account);
+		return;
+	}
+	if (host[0] && (where = secret_put(kind, host, account, field))) {
+		memset(field, 0, size);
+		field[0] = where;
+		return;
+	}
+	scramble(field, size, true);
+}
+
 bool
 settings_load(void)
 {
@@ -206,11 +255,13 @@ settings_load(void)
 	{
 		short i;
 		for (i = 0; i < MAX_SERVERS; i++)
-			scramble(tsettings.servers[i].password,
-			  sizeof(tsettings.servers[i].password), false);
+			pw_load(tsettings.servers[i].password,
+			  sizeof(tsettings.servers[i].password), SECRET_SERVER,
+			  tsettings.servers[i].host, NULL);
 		for (i = 0; i < MAX_OPERS; i++)
-			scramble(tsettings.opers[i].password,
-			  sizeof(tsettings.opers[i].password), false);
+			pw_load(tsettings.opers[i].password,
+			  sizeof(tsettings.opers[i].password), SECRET_OPER,
+			  tsettings.opers[i].host, tsettings.opers[i].name);
 	}
 	settings = tsettings;
 	return true;
@@ -269,11 +320,13 @@ settings_save(struct settings *tsettings)
 		short i;
 		out = *tsettings;
 		for (i = 0; i < MAX_SERVERS; i++)
-			scramble(out.servers[i].password,
-			  sizeof(out.servers[i].password), true);
+			pw_save(out.servers[i].password,
+			  sizeof(out.servers[i].password), SECRET_SERVER,
+			  out.servers[i].host, NULL);
 		for (i = 0; i < MAX_OPERS; i++)
-			scramble(out.opers[i].password,
-			  sizeof(out.opers[i].password), true);
+			pw_save(out.opers[i].password,
+			  sizeof(out.opers[i].password), SECRET_OPER,
+			  out.opers[i].host, out.opers[i].name);
 		FSWrite(pb.ioParam.ioRefNum, &len, &out);
 		memset(&out, 0, sizeof(out));
 	}

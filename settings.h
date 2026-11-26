@@ -107,6 +107,11 @@ struct oper_entry *settings_find_oper(const char *host);
 
 extern struct settings settings;
 
+/* a saved password, or "" if it couldn't be fetched (its field then
+   holds just a marker saying where it is: see secret.h) */
+#define settings_pw_unavailable(f)	((unsigned char)(f)[0] < ' ' && (f)[0])
+#define settings_pw(f)	(settings_pw_unavailable(f) ? "" : (f))
+
 /* loads the preferences (false: none saved yet; the defaults are set) */
 bool settings_load(void);
 void settings_save(struct settings *tsettings);

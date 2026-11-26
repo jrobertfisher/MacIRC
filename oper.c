@@ -16,6 +16,7 @@
 #include "userlist.h"
 #include "util.h"
 #include "settings.h"
+#include "secret.h"
 
 #define OP_DLOG		145
 enum {
@@ -149,6 +150,8 @@ remember(bool autologin)
 		memset(e, 0, sizeof(*e));
 		strlcpy(e->host, op_conn->hostname, sizeof(e->host));
 	}
+	if (strcmp(e->name, op_name) != 0 && e->name[0])
+		secret_delete(SECRET_OPER, e->host, e->name);	/* renamed */
 	strlcpy(e->name, op_name, sizeof(e->name));
 	strlcpy(e->password, op_password, sizeof(e->password));
 	e->autologin = autologin;
@@ -162,6 +165,7 @@ forget(void)
 
 	if (e == NULL)
 		return;
+	secret_delete(SECRET_OPER, e->host, e->name);
 	memset(e, 0, sizeof(*e));
 	settings_save(&settings);
 }
@@ -225,7 +229,7 @@ oper_show(void)
 	  settings.mode_snotice != 0);
 	PasswordDialogFieldFilterSetup(OP_PASS, op_password,
 	  sizeof(op_password));
-	if (saved && saved->password[0]) {
+	if (saved && settings_pw(saved->password)[0]) {
 		/* the saved password, shown as bullets */
 		char dots[sizeof(op_password)];
 		size_t n = strlen(saved->password);
@@ -334,6 +338,6 @@ oper_autologin(struct irc_connection *conn)
 {
 	struct oper_entry *e = settings_find_oper(conn->hostname);
 
-	if (e && e->autologin && e->name[0] && e->password[0])
+	if (e && e->autologin && e->name[0] && settings_pw(e->password)[0])
 		irc_printf(conn, "OPER %s %s\r\n", e->name, e->password);
 }

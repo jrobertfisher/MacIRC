@@ -490,8 +490,8 @@ server_edit(struct server_entry *s, bool is_new)
 	/* the password shows as dots; the filter keeps the real text */
 	PasswordDialogFieldFilterSetup(SI_PASSWORD, srv_password,
 	  sizeof(srv_password));
-	strlcpy(srv_password, s->password, sizeof(srv_password));
-	masked[0] = strlen(s->password);
+	strlcpy(srv_password, settings_pw(s->password), sizeof(srv_password));
+	masked[0] = strlen(srv_password);
 	for (i = 1; i <= masked[0]; i++)
 		masked[i] = '\xA5';
 	SetDialogItemText(item_handle(d, SI_PASSWORD), masked);
@@ -539,7 +539,10 @@ server_edit(struct server_entry *s, bool is_new)
 		if (s->name[0] == '\0')
 			strlcpy(s->name, s->host, sizeof(s->name));
 		get_text(d, SI_CHANNELS, s->channels, sizeof(s->channels));
-		strlcpy(s->password, srv_password, sizeof(s->password));
+		/* (a password that couldn't be fetched stays where it is,
+		   unless one is typed) */
+		if (srv_password[0] || !settings_pw_unavailable(s->password))
+			strlcpy(s->password, srv_password, sizeof(s->password));
 		s->tls = get_check(d, SI_TLS);
 		s->hide_motd = get_check(d, SI_HIDE_MOTD);
 		ok = true;
