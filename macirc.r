@@ -59,16 +59,24 @@ resource 'MENU' (132) {
     }
 };
 
+resource 'MENU' (134) {
+    134, textMenuProc, allEnabled, enabled, "Admin",
+    {
+        "Channel Admin...", noIcon, "K", noMark, plain;
+        "Server Operator...", noIcon, "O", noMark, plain
+    }
+};
 resource 'MENU' (133) {
-    133, textMenuProc, 0x7FFFFFF7, enabled, "Window",
+    133, textMenuProc, 0x7FFFFFEF, enabled, "Window",
     {
         "Hide Windows", noIcon, "H", noMark, plain;
         "DCC Transfers", noIcon, "D", noMark, plain;
+        "Connections", noIcon, "J", noMark, plain;
         "-", noIcon, noKey, noMark, plain
     }
 };
 
-resource 'MBAR' (128) { { 128; 129; 130; 131; 133 } };
+resource 'MBAR' (128) { { 128; 129; 130; 131; 134; 133 } };
 
 /* ------------------------------------------------------------- dialogs */
 
@@ -109,6 +117,68 @@ resource 'DITL' (143, "ASK_DITL") { {
     { 82, 168, 102, 236 }, Button { enabled, "Cancel" };
     { 12, 16, 44, 324 },   StaticText { disabled, "^0" };
     { 52, 19, 68, 321 },   EditText { enabled, "" }
+} };
+
+/* Admin > Channel Admin (chanadmin.c) */
+resource 'DLOG' (144, "CHANADMIN") {
+    { 0, 0, 404, 460 }, movableDBoxProc, invisible, noGoAway, 0, 144,
+    "Channel Admin", alertPositionMainScreen
+};
+resource 'DITL' (144, "CHANADMIN_DITL") { {
+    { 374, 372, 394, 444 }, Button { enabled, "Save" };
+    { 374, 284, 394, 356 }, Button { enabled, "Cancel" };
+    { 14, 16, 30, 70 }, StaticText { disabled, "Topic:" };
+    { 14, 76, 46, 444 }, EditText { enabled, "" };
+    { 58, 16, 74, 300 }, StaticText { disabled, "Modes" };
+    { 78, 24, 96, 230 }, CheckBox { enabled, "Only ops set the topic (+t)" };
+    { 78, 236, 96, 444 }, CheckBox { enabled, "No messages from outside (+n)" };
+    { 96, 24, 114, 230 }, CheckBox { enabled, "Invite only (+i)" };
+    { 96, 236, 114, 444 }, CheckBox { enabled, "Moderated (+m)" };
+    { 114, 24, 132, 230 }, CheckBox { enabled, "Private (+p)" };
+    { 114, 236, 132, 444 }, CheckBox { enabled, "Secret (+s)" };
+    { 142, 26, 158, 110 }, StaticText { disabled, "Key (+k):" };
+    { 142, 114, 158, 222 }, EditText { enabled, "" };
+    { 142, 238, 158, 320 }, StaticText { disabled, "Limit (+l):" };
+    { 142, 324, 158, 380 }, EditText { enabled, "" };
+    { 172, 16, 188, 300 }, StaticText { disabled, "Lists" };
+    { 192, 24, 210, 100 }, RadioButton { enabled, "Bans" };
+    { 192, 106, 210, 210 }, RadioButton { enabled, "Exceptions" };
+    { 192, 216, 210, 300 }, RadioButton { enabled, "Invites" };
+    { 216, 25, 358, 340 }, UserItem { enabled };
+    { 216, 360, 236, 444 }, Button { enabled, "Add..." };
+    { 244, 360, 264, 444 }, Button { enabled, "Remove" };
+    { 376, 16, 392, 270 }, StaticText { disabled, "Add and Remove act at once." }
+} };
+
+/* Admin > Server Operator (oper.c) */
+resource 'DLOG' (145, "OPER") {
+    { 0, 0, 330, 440 }, movableDBoxProc, invisible, noGoAway, 0, 145,
+    "Server Operator", alertPositionMainScreen
+};
+resource 'DITL' (145, "OPER_DITL") { {
+    { 300, 352, 320, 424 }, Button { enabled, "Close" };
+    { 12, 16, 28, 424 }, StaticText { disabled, "^0" };
+    { 38, 16, 54, 100 }, StaticText { disabled, "Name:" };
+    { 38, 104, 54, 220 }, EditText { enabled, "" };
+    { 62, 16, 78, 100 }, StaticText { disabled, "Password:" };
+    { 62, 104, 78, 220 }, EditText { enabled, "" };
+    { 48, 236, 68, 330 }, Button { enabled, "Log In" };
+    { 96, 16, 112, 100 }, StaticText { disabled, "Nick or mask:" };
+    { 96, 104, 112, 424 }, EditText { enabled, "" };
+    { 120, 16, 136, 100 }, StaticText { disabled, "Reason:" };
+    { 120, 104, 136, 424 }, EditText { enabled, "" };
+    { 144, 16, 160, 100 }, StaticText { disabled, "Minutes:" };
+    { 144, 104, 160, 150 }, EditText { enabled, "" };
+    { 144, 158, 160, 424 }, StaticText { disabled, "for K-lines and G-lines (blank: no limit)" };
+    { 170, 104, 190, 174 }, Button { enabled, "Kill" };
+    { 170, 182, 190, 252 }, Button { enabled, "K-line" };
+    { 170, 260, 190, 330 }, Button { enabled, "G-line" };
+    { 170, 338, 190, 424 }, Button { enabled, "Unban" };
+    { 212, 16, 228, 100 }, StaticText { disabled, "Wallops:" };
+    { 212, 104, 228, 424 }, EditText { enabled, "" };
+    { 236, 104, 256, 214 }, Button { enabled, "Send Wallops" };
+    { 266, 16, 284, 300 }, CheckBox { enabled, "Receive server notices (+s)" };
+    { 300, 16, 320, 100 }, Button { enabled, "Rehash" }
 } };
 
 /* certificate questions (irc.c). 300: a new server, Yes is the default.

@@ -24,6 +24,8 @@
 #include "debuglog.h"
 #include "pin.h"
 #include "userlist.h"
+#include "chanadmin.h"
+#include "oper.h"
 #include "sounds.h"
 #include "dcc.h"
 
@@ -1236,6 +1238,11 @@ irc_process_server(struct irc_connection *conn)
 
 		goto unknown;
 	}
+
+	/* MacIRC: the Admin windows' replies */
+	oper_numeric(conn, &msg);
+	if (chanadmin_numeric(conn, &msg))
+		return true;
 	
 	switch (msg.code) {
 	case 0:
@@ -1345,7 +1352,9 @@ irc_process_server(struct irc_connection *conn)
 				if (tab)
 					tab->ignore_activity = true;
 			}
-			strlcpy(channel->mode, msg.msg, sizeof(channel->mode));
+			/* MacIRC: just the letters (a key or limit after them
+			   could be mistaken for more) */
+			strlcpy(channel->mode, msg.arg[2], sizeof(channel->mode));
 			if (channel->chatter)
 				channel->chatter->need_tab_bar_redraw = true;
 			userlist_changed();     /* MacIRC: its mode switches */
@@ -1697,7 +1706,9 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 	static const char *simple[] = {
 		/* sent as the server command, with any arguments */
 		"motd", "info", "admin", "links", "time", "version", "lusers",
-		"ison", "userhost", "whowas", "oper", "knock", "stats", NULL
+		"ison", "userhost", "whowas", "oper", "knock", "stats",
+		/* server operators' */
+		"kline", "unkline", "gline", "ungline", "rehash", NULL
 	};
 	short i;
 
@@ -1708,11 +1719,27 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 		  "/unban /kb /op /deop /voice /devoice /mode /umode /who /whois "
 		  "/whowas /ctcp /ping /version /time /motd /lusers /info /admin "
 		  "/links /ison /userhost /oper /knock /stats /monitor /quote "
+		  "/kill /kline /unkline /gline /ungline /wallops /rehash "
 		  "/clear /close /connect /server /reconnect /disconnect /quit");
 		return true;
 	}
 	if (strcasecmp(arg0, "list") == 0) {
 		irc_printf(conn, "LIST%s%s\r\n", args ? " " : "", args ? args : "");
+		return true;
+	}
+	if (strcasecmp(arg0, "wallops") == 0) {
+		if (args == NULL || *args == '\0')
+			goto not_enough;
+		irc_printf(conn, "WALLOPS :%s\r\n", args);
+		return true;
+	}
+	if (strcasecmp(arg0, "kill") == 0) {
+		/* /kill nick [reason] */
+		who = args ? strsep(&args, " ") : NULL;
+		if (who == NULL || *who == '\0')
+			goto not_enough;
+		irc_printf(conn, "KILL %s :%s\r\n", who,
+		  args && *args ? args : "Killed");
 		return true;
 	}
 	if (strcasecmp(arg0, "names") == 0) {

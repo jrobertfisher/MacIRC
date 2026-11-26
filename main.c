@@ -31,6 +31,9 @@
 #include "userlist.h"
 #include "snapdrag.h"
 #include "fkeys.h"
+#include "chanadmin.h"
+#include "oper.h"
+#include "conns.h"
 
 NMRec notification = { 0 };
 struct settings settings;
@@ -107,6 +110,7 @@ main(void)
 	inputline_init();
 	userlist_init();
 	dcc_init();
+	conns_init();
 #ifdef MALLOC_DEBUG
 	debug_menu = NewMenu(DEBUG_MENU_DUMP_ID, "\pDebug");
 	AppendMenu(debug_menu, "\pDump Allocations");
@@ -384,6 +388,14 @@ handle_menu(long menu_id)
 		ret = true;
 		break;
 	}
+	case ADMIN_MENU_ID:
+		/* MacIRC: Admin */
+		if (LoWord(menu_id) == ADMIN_MENU_CHANNEL_ID)
+			chanadmin_show();
+		else if (LoWord(menu_id) == ADMIN_MENU_OPER_ID)
+			oper_show();
+		ret = true;
+		break;
 	case WINDOW_MENU_ID:
 		switch (LoWord(menu_id)) {
 		case WINDOW_MENU_HIDE_ID: {
@@ -416,6 +428,11 @@ handle_menu(long menu_id)
 		default:
 			if (LoWord(menu_id) == WINDOW_MENU_DCC_ID) {
 				dcc_show();
+				ret = true;
+				break;
+			}
+			if (LoWord(menu_id) == WINDOW_MENU_CONNS_ID) {
+				conns_show();
 				ret = true;
 				break;
 			}

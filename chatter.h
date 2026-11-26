@@ -59,10 +59,15 @@
 #define IGNORE_MENU_QUITS_ID	2
 #define IGNORE_MENU_NICKS_ID	3
 
+#define ADMIN_MENU_ID			134
+#define ADMIN_MENU_CHANNEL_ID		1
+#define ADMIN_MENU_OPER_ID		2
+
 #define WINDOW_MENU_ID			133
 #define WINDOW_MENU_HIDE_ID		1
 #define WINDOW_MENU_DCC_ID		2	/* MacIRC */
-#define WINDOW_MENU_N_ID		4
+#define WINDOW_MENU_CONNS_ID		3	/* MacIRC */
+#define WINDOW_MENU_N_ID		5
 
 #define WAIT_TYPE_NONE			(1 << 0)
 #define WAIT_TYPE_BACKGROUND	(1 << 1)

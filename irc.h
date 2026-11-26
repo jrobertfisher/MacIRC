@@ -92,6 +92,7 @@ struct irc_connection {
 	bool hide_motd;
 	bool show_stats;		/* MacIRC: /lusers asked for the stats */
 	bool use_tls;			/* MacIRC: a secure connection */
+	bool oper;			/* MacIRC: logged in as a server operator */
 	struct irc_tls *tls;		/* MacIRC: TLS session (port 6697), or NULL */
 	unsigned long tls_start;
 	struct irc_channels_head channels_list;
@@ -125,6 +126,10 @@ void irc_close(struct irc_connection *conn);
 extern char irc_farewell[200];
 /* MacIRC: File > Quit's farewell question; false if cancelled */
 bool irc_ask_farewell(void);
+/* MacIRC: sends a line to the server (with its \r\n) */
+size_t irc_printf(struct irc_connection *conn, const char *format, ...);
+struct irc_channel *irc_find_channel(struct irc_connection *conn,
+  char *channame);
 void irc_process_input(struct irc_connection *conn,
   struct irc_channel *channel, char *query_nick, char *input);
 void irc_part_channel(struct irc_connection *conn,
