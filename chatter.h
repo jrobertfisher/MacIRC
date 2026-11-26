@@ -107,6 +107,7 @@ struct chatter {
 	BitMap shadow;
 	Rect shadow_bounds;
 	short shadow_refcnt;
+	bool color;			/* MacIRC: a color window, no shadow */
 	TEHandle input_te;
 	char input[IRC_MAX_MSG_SIZE];
 	char tab_comp_input[member_size(struct irc_user, nick)];

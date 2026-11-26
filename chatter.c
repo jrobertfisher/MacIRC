@@ -78,6 +78,16 @@ bool chatter_tab_complete(struct chatter *chatter);
 
 struct chatters_head chatters_list = SLIST_HEAD_INITIALIZER(chatters_list);
 
+/* MacIRC: is there Color QuickDraw (an LC, a II, a PowerPC...)? */
+static bool
+has_color_qd(void)
+{
+	long qd;
+
+	return Gestalt(gestaltQuickdrawVersion, &qd) == noErr &&
+	  qd >= gestalt8BitQD;
+}
+
 /* MacIRC: a new chat window. A console (child false) starts with the
    connection's tab; a channel or private chat window (child true) starts
    empty, and chatter_add_tab puts its one tab in it. */
@@ -122,12 +132,18 @@ chatter_new_window(bool child)
 			OffsetRect(&bounds, 4 - bounds.left, 0);
 	}
 
+	/* MacIRC: a color window where there's Color QuickDraw (for the
+	   text colors); it draws straight to the screen, as the off-screen
+	   copy below is black and white */
+	chatter->color = has_color_qd();
+
 	width = screenBits.bounds.right - screenBits.bounds.left;
 	height = screenBits.bounds.bottom - screenBits.bounds.top;
 	chatter->shadow.rowBytes = (((width - 1) / 16) + 1) * 2;
-	chatter->shadow.baseAddr =
-	  xmalloczero((long)chatter->shadow.rowBytes * height);
-	if (chatter->shadow.baseAddr == NULL) {
+	if (!chatter->color)
+		chatter->shadow.baseAddr =
+		  xmalloczero((long)chatter->shadow.rowBytes * height);
+	if (!chatter->color && chatter->shadow.baseAddr == NULL) {
 		xfree(&chatter);
 		xfree(&focusable);
 		warn("malloc(%ld) failed",
@@ -144,8 +160,12 @@ chatter_new_window(bool child)
 
 	snprintf(title, sizeof(title), "%s: Disconnected", PROGRAM_NAME);
 	dlog("chatter_init: before NewWindow");
-	chatter->win = NewWindow(0L, &bounds, CtoPstr(title), false,
-	  documentProc, (WindowPtr)-1L, true, 0);
+	if (chatter->color)
+		chatter->win = NewCWindow(0L, &bounds, CtoPstr(title), false,
+		  documentProc, (WindowPtr)-1L, true, 0);
+	else
+		chatter->win = NewWindow(0L, &bounds, CtoPstr(title), false,
+		  documentProc, (WindowPtr)-1L, true, 0);
 	if (!chatter->win)
 		panic("Can't create chatter window");
 	
@@ -2072,7 +2092,7 @@ chatter_remove_from_nick_list(struct chatter *chatter,
 void
 chatter_use_shadow(struct chatter *chatter)
 {
-	if (++chatter->shadow_refcnt != 1)
+	if (++chatter->shadow_refcnt != 1 || chatter->color)
 		return;
 		
 	dlog("use_shadow: rowBytes %d base %lx win rowBytes %x", chatter->shadow.rowBytes, (long)chatter->shadow.baseAddr, (unsigned)thePort->portBits.rowBytes);
@@ -2090,7 +2110,7 @@ chatter_use_shadow(struct chatter *chatter)
 void
 chatter_reveal_shadow(struct chatter *chatter)
 {
-	if (--chatter->shadow_refcnt != 0)
+	if (--chatter->shadow_refcnt != 0 || chatter->color)
 		return;
 		
 	SetPortBits(&shadow_cur_bits);
