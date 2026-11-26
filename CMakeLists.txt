@@ -28,6 +28,10 @@ add_application(MacIRC
     macirc.r
     CREATOR MIRC
 )
+# macirc.r includes these, which Retro68 doesn't know: rebuild the
+# resources when they change too
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/macirc.r.rsrc.bin APPEND
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/prefs_ui.r ${CMAKE_CURRENT_SOURCE_DIR}/icons.r)
 # THINK C included the whole Toolbox in every file; macheaders.h does the
 # same. Wallops' code is as THINK C allowed: relax two newer GCC checks.
 set_source_files_properties(main.c chatter.c focusable.c irc.c settings.c tcp.c utf8.c util.c
