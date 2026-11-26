@@ -20,7 +20,6 @@
 #define UL_MODES_H	18
 #define UL_BTN_H	18
 #define UL_BTN_ROWS	3
-#define UL_MAX		1000		/* users shown */
 
 enum { B_OP, B_DEOP, B_KICK, B_BAN, B_BANKICK, B_MSG, B_PING, B_WHOIS,
 	B_QUERY, B_COUNT };
@@ -63,8 +62,9 @@ static struct {
 	Rect mode_r[8];
 	struct irc_channel *channel;	/* the channel shown */
 	short count;
-	char nicks[UL_MAX][32];
-	unsigned char flags[UL_MAX];
+	short room;			/* rows nicks and flags have room for */
+	char (*nicks)[32];		/* the channel's people, in order */
+	unsigned char *flags;
 	short selected;			/* row, or -1 */
 	short top;			/* first row shown */
 	bool dirty;
@@ -241,8 +241,22 @@ ul_load(void)
 	ul.am_op = false;
 	if (ch == NULL || ch->nicks == NULL || ch->nnicks == 0)
 		return;
+	if (ch->nnicks > ul.room) {
+		/* room for everyone (and some joining), however many */
+		short room = ch->nnicks > 30000 ? 30000 : ch->nnicks + 64;
+		xfree(&ul.nicks);
+		xfree(&ul.flags);
+		ul.nicks = xmalloc((size_t)room * sizeof(ul.nicks[0]));
+		ul.flags = xmalloc(room);
+		ul.room = (ul.nicks && ul.flags) ? room : 0;
+		if (ul.room == 0) {
+			xfree(&ul.nicks);
+			xfree(&ul.flags);
+			return;
+		}
+	}
 	nick = &ch->nicks[ch->first_nick];
-	while (nick && ul.count < UL_MAX) {
+	while (nick && ul.count < ul.room) {
 		strlcpy(ul.nicks[ul.count], nick->nick, sizeof(ul.nicks[0]));
 		ul.flags[ul.count] = nick->flags;
 		if (sel[0] && strcmp(sel, nick->nick) == 0)
