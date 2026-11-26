@@ -21,6 +21,7 @@
 #include "tcp.h"
 #include "tls.h"
 #include "util.h"
+#include "lists.h"
 
 enum {
 	IRC_STATE_DISCONNECTED = 0,
@@ -102,6 +103,15 @@ struct irc_connection {
 	short sendq_len[IRC_SENDQ_MAX];
 	short sendq_head, sendq_count;
 	unsigned long send_clock;	/* ticks: when the last line "ends" */
+	/* MacIRC: the notify list (Settings > Lists) */
+	bool has_monitor;		/* the server does MONITOR (005) */
+	bool ison_pending;		/* our ISON is out: its reply is ours */
+	unsigned long ison_next;	/* ticks: when to ask again */
+	char notify_online[LISTS_LEN];	/* who's on, as last seen */
+	/* MacIRC: reconnecting after a drop */
+	bool user_quit;			/* disconnected on purpose */
+	short reconnects;		/* tries since the last success */
+	unsigned long reconnect_at;	/* ticks, or 0 */
 	struct irc_tls *tls;		/* MacIRC: TLS session (port 6697), or NULL */
 	unsigned long tls_start;
 	struct irc_channels_head channels_list;
@@ -147,6 +157,8 @@ char irc_nick_prefix(struct irc_connection *conn, short flags);
 bool irc_nick_is_op(struct irc_connection *conn, short flags);
 bool irc_nick_is_halfop(struct irc_connection *conn, short flags);
 bool irc_nick_is_voice(struct irc_connection *conn, short flags);
+/* MacIRC: the notify list changed (Settings > Lists) */
+void irc_notify_changed(void);
 /* MacIRC: is name a channel (by the server's channel types)? */
 bool irc_is_channel(struct irc_connection *conn, const char *name);
 void irc_part_channel(struct irc_connection *conn,

@@ -15,6 +15,9 @@
 #include <Sound.h>
 #include "settings.h"
 #include "secret.h"
+#include "lists.h"
+#include "chatter.h"
+#include "irc.h"
 #include "prefs_ui.h"
 #include "util.h"
 #include "sounds.h"
@@ -394,7 +397,8 @@ show_tab(short tab)
 static bool
 tab_has_text(void)
 {
-	return ps.tab == TAB_USER || ps.tab == TAB_CTCP || ps.tab == TAB_KEYS;
+	return ps.tab == TAB_USER || ps.tab == TAB_CTCP || ps.tab == TAB_KEYS ||
+	  ps.tab == TAB_LISTS;
 }
 
 static pascal Boolean
@@ -460,6 +464,10 @@ prefs_filter(DialogPtr d, EventRecord *e, short *hit)
 	}
 	return false;
 }
+
+/* the Lists tab, as edited (applied on Save) */
+static char ps_ignore[LISTS_LEN], ps_highlight[LISTS_LEN],
+    ps_notify[LISTS_LEN];
 
 /* --- the server editor -------------------------------------------------- */
 
@@ -566,6 +574,10 @@ fill_items(void)
 	short i;
 
 	set_check(d, PI_AUTOCONNECT, t->autoconnect);
+	set_check(d, PI_RECONNECT, !(t->options & OPT_NO_RECONNECT));
+	set_text(d, PI_IGNORE, lists_ignore);
+	set_text(d, PI_HIGHLIGHT, lists_highlight);
+	set_text(d, PI_NOTIFY, lists_notify);
 	set_check(d, PI_MODE_I, t->mode_invisible);
 	set_check(d, PI_MODE_W, t->mode_wallops);
 	set_check(d, PI_MODE_S, t->mode_snotice);
@@ -616,6 +628,11 @@ read_items(void)
 	short i;
 
 	t->autoconnect = get_check(d, PI_AUTOCONNECT);
+	t->options = get_check(d, PI_RECONNECT) ?
+	  t->options & ~OPT_NO_RECONNECT : t->options | OPT_NO_RECONNECT;
+	get_text(d, PI_IGNORE, ps_ignore, sizeof(ps_ignore));
+	get_text(d, PI_HIGHLIGHT, ps_highlight, sizeof(ps_highlight));
+	get_text(d, PI_NOTIFY, ps_notify, sizeof(ps_notify));
 	t->mode_invisible = get_check(d, PI_MODE_I);
 	t->mode_wallops = get_check(d, PI_MODE_W);
 	t->mode_snotice = get_check(d, PI_MODE_S);
@@ -850,6 +867,17 @@ settings_dialog(short tab)
 				continue;
 			settings = ps.t;
 			settings_save(&settings);
+			/* the Lists tab (its own file) */
+			{
+				bool notify_changed = strcmp(lists_notify,
+				  ps_notify) != 0;
+				strlcpy(lists_ignore, ps_ignore, LISTS_LEN);
+				strlcpy(lists_highlight, ps_highlight, LISTS_LEN);
+				strlcpy(lists_notify, ps_notify, LISTS_LEN);
+				lists_save();
+				if (notify_changed)
+					irc_notify_changed();
+			}
 			saved = true;
 			break;
 		}

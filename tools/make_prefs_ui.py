@@ -8,7 +8,7 @@ Run from the source folder: python3 tools/make_prefs_ui.py
 W, H = 500, 404          # the Settings window
 TOP = 40                 # where a tab's items start
 
-TABS = ['Servers', 'User', 'Interface', 'Sounds', 'DCC', 'CTCP', 'Keys']
+TABS = ['Servers', 'User', 'Interface', 'Sounds', 'DCC', 'CTCP', 'Keys', 'Lists']
 
 SOUND_EVENTS = ['Private message', 'Your nick mentioned', 'Someone joins',
                 'Someone leaves', 'Someone is kicked', 'Mode change',
@@ -37,21 +37,23 @@ def heading(name, tab, y, text):
 
 # --- Servers
 t = 'Servers'
-add('SRV_LIST', t, 'UserItem', (TOP + 8, 20, TOP + 158, 360))
+add('SRV_LIST', t, 'UserItem', (TOP + 8, 20, TOP + 136, 360))
 for i, (n, label) in enumerate((('SRV_ADD', 'Add...'), ('SRV_EDIT', 'Edit...'),
                                 ('SRV_DELETE', 'Delete'),
                                 ('SRV_DEFAULT', 'Make Default'))):
     add(n, t, 'Button', (TOP + 8 + i * 28, 374, TOP + 28 + i * 28, W - 24), label)
-add('SRV_NOTE', t, 'StaticText', (TOP + 164, 20, TOP + 180, W - 24),
+add('SRV_NOTE', t, 'StaticText', (TOP + 142, 20, TOP + 158, W - 24),
     'The default server (marked with a dot) is used at launch.')
-add('AUTOCONNECT', t, 'CheckBox', (TOP + 186, 20, TOP + 204, W - 24),
+add('AUTOCONNECT', t, 'CheckBox', (TOP + 164, 20, TOP + 182, W - 24),
     'Connect to the default server at launch')
-heading('MODES_HEAD', t, TOP + 214, 'When connected, set my modes:')
-add('MODE_I', t, 'CheckBox', (TOP + 234, 32, TOP + 252, W - 24),
+add('RECONNECT', t, 'CheckBox', (TOP + 182, 20, TOP + 200, W - 24),
+    'Reconnect if the connection drops')
+heading('MODES_HEAD', t, TOP + 210, 'When connected, set my modes:')
+add('MODE_I', t, 'CheckBox', (TOP + 230, 32, TOP + 248, W - 24),
     'Invisible (+i): not listed to people outside my channels')
-add('MODE_W', t, 'CheckBox', (TOP + 252, 32, TOP + 270, W - 24),
+add('MODE_W', t, 'CheckBox', (TOP + 248, 32, TOP + 266, W - 24),
     'Receive WALLOPS (+w): messages to all operators')
-add('MODE_S', t, 'CheckBox', (TOP + 270, 32, TOP + 288, W - 24),
+add('MODE_S', t, 'CheckBox', (TOP + 266, 32, TOP + 284, W - 24),
     'Receive server notices (+s)')
 add('USE_KEYCHAIN', t, 'CheckBox', (TOP + 298, 20, TOP + 316, W - 24),
     'Keep saved passwords in the Keychain')
@@ -155,6 +157,20 @@ add('KEYS_NOTE', t, 'StaticText', (TOP + 192, 24, TOP + 256, W - 24),
     'Separate commands with ;   $nick is the person selected in the Users '
     'window, $chan the front channel.   e.g. /whois $nick\r'
     'No function keys?  \x111 to \x119 are F1 to F9, and \x110 is F10.')
+
+# --- Lists
+t = 'Lists'
+heading('IGNORE_HEAD', t, TOP + 6,
+        'Ignore these people (a nick, or nick!user@host with * for any part):')
+add('IGNORE', t, 'EditText', (TOP + 26, 26, TOP + 58, W - 26))
+heading('HIGHLIGHT_HEAD', t, TOP + 72, 'Highlight messages with these words '
+        '(besides my nick):')
+add('HIGHLIGHT', t, 'EditText', (TOP + 92, 26, TOP + 124, W - 26))
+heading('NOTIFY_HEAD', t, TOP + 138, 'Tell me when these people are on IRC:')
+add('NOTIFY', t, 'EditText', (TOP + 158, 26, TOP + 190, W - 26))
+add('LISTS_NOTE', t, 'StaticText', (TOP + 204, 24, TOP + 252, W - 24),
+    'Separate them with spaces. /ignore, /unignore, /notify and /unnotify '
+    'change these lists from the Input Line too.')
 
 # the panel's frame: last, so clicks find the items drawn on it first
 add('PANEL', None, 'UserItemOff', (31, 8, H - 40, W - 8))

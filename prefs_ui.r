@@ -7,17 +7,18 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 374, 412, 394, 484 }, Button { enabled, "Save" };
     { 374, 324, 394, 396 }, Button { enabled, "Cancel" };
     { 8, 8, 32, 492 }, UserItem { enabled };
-    { 48, 20, 198, 360 }, UserItem { enabled };
+    { 48, 20, 176, 360 }, UserItem { enabled };
     { 48, 374, 68, 476 }, Button { enabled, "Add..." };
     { 76, 374, 96, 476 }, Button { enabled, "Edit..." };
     { 104, 374, 124, 476 }, Button { enabled, "Delete" };
     { 132, 374, 152, 476 }, Button { enabled, "Make Default" };
-    { 204, 20, 220, 476 }, StaticText { disabled, "The default server (marked with a dot) is used at launch." };
-    { 226, 20, 244, 476 }, CheckBox { enabled, "Connect to the default server at launch" };
-    { 254, 20, 270, 476 }, StaticText { disabled, "When connected, set my modes:" };
-    { 274, 32, 292, 476 }, CheckBox { enabled, "Invisible (+i): not listed to people outside my channels" };
-    { 292, 32, 310, 476 }, CheckBox { enabled, "Receive WALLOPS (+w): messages to all operators" };
-    { 310, 32, 328, 476 }, CheckBox { enabled, "Receive server notices (+s)" };
+    { 182, 20, 198, 476 }, StaticText { disabled, "The default server (marked with a dot) is used at launch." };
+    { 204, 20, 222, 476 }, CheckBox { enabled, "Connect to the default server at launch" };
+    { 222, 20, 240, 476 }, CheckBox { enabled, "Reconnect if the connection drops" };
+    { 250, 20, 266, 476 }, StaticText { disabled, "When connected, set my modes:" };
+    { 270, 32, 288, 476 }, CheckBox { enabled, "Invisible (+i): not listed to people outside my channels" };
+    { 288, 32, 306, 476 }, CheckBox { enabled, "Receive WALLOPS (+w): messages to all operators" };
+    { 306, 32, 324, 476 }, CheckBox { enabled, "Receive server notices (+s)" };
     { 338, 20, 356, 476 }, CheckBox { enabled, "Keep saved passwords in the Keychain" };
     { 46, 20, 62, 476 }, StaticText { disabled, "Identity" };
     { 68, 24, 84, 174 }, StaticText { disabled, "Nickname:" };
@@ -119,6 +120,13 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 198, 254, 214, 284 }, StaticText { disabled, "F12:" };
     { 198, 290, 214, 470 }, EditText { enabled, "" };
     { 232, 24, 296, 476 }, StaticText { disabled, "Separate commands with ;   $nick is the person selected in the Users window, $chan the front channel.   e.g. /whois $nick\0x0DNo function keys?  \0x111 to \0x119 are F1 to F9, and \0x110 is F10." };
+    { 46, 20, 62, 476 }, StaticText { disabled, "Ignore these people (a nick, or nick!user@host with * for any part):" };
+    { 66, 26, 98, 474 }, EditText { enabled, "" };
+    { 112, 20, 128, 476 }, StaticText { disabled, "Highlight messages with these words (besides my nick):" };
+    { 132, 26, 164, 474 }, EditText { enabled, "" };
+    { 178, 20, 194, 476 }, StaticText { disabled, "Tell me when these people are on IRC:" };
+    { 198, 26, 230, 474 }, EditText { enabled, "" };
+    { 244, 24, 292, 476 }, StaticText { disabled, "Separate them with spaces. /ignore, /unignore, /notify and /unnotify change these lists from the Input Line too." };
     { 31, 8, 364, 492 }, UserItem { disabled }
 } };
 

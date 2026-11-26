@@ -84,6 +84,11 @@ static char *irc_reply_dest(struct irc_connection *conn, const char *nick);
 static void irc_parse_isupport(struct irc_connection *conn,
   struct irc_msg *msg);
 static void irc_send_queued(struct irc_connection *conn);
+static void irc_schedule_reconnect(struct irc_connection *conn);
+static void irc_notify_start(struct irc_connection *conn);
+static void irc_notify_poll(struct irc_connection *conn);
+static void irc_notify_ison(struct irc_connection *conn,
+  const char *online);
 static void irc_sendq_clear(struct irc_connection *conn);
 
 struct irc_connections_head irc_connections_list =
@@ -504,9 +509,18 @@ irc_process(struct irc_connection *conn)
 	
 	switch (conn->state) {
 	case IRC_STATE_DISCONNECTED:
+		/* MacIRC: time to try again? */
+		if (conn->reconnect_at && TickCount() >= conn->reconnect_at) {
+			char cmd[] = "/reconnect";
+			conn->reconnect_at = 0;
+			conn->reconnects++;
+			irc_process_input(conn, NULL, NULL, cmd);
+			return;		/* conn may be gone: it was replaced */
+		}
 		break;
 	case IRC_STATE_DEAD:
 		irc_close_connection(conn);
+		irc_schedule_reconnect(conn);	/* MacIRC */
 		break;
 	case IRC_STATE_TLS_HANDSHAKE:
 		irc_tls_continue(conn);
@@ -515,9 +529,107 @@ irc_process(struct irc_connection *conn)
 		irc_register(conn);
 		break;
 	case IRC_STATE_CONNECTED:
+		irc_notify_poll(conn);		/* MacIRC */
 		irc_process_server(conn);
 		break;
 	}
+}
+
+/* MacIRC: after a drop (not a /disconnect or quitting), connects again
+   after a while: 10 seconds, then 30, 1, 2 and 5 minutes */
+static void
+irc_schedule_reconnect(struct irc_connection *conn)
+{
+	static const short delays[] = { 10, 30, 60, 120, 300 };
+	short secs;
+
+	if (conn->user_quit || (settings.options & OPT_NO_RECONNECT))
+		return;
+	secs = delays[conn->reconnects < 5 ? conn->reconnects : 4];
+	conn->reconnect_at = TickCount() + secs * 60L;
+	chatter_printf(conn->chatter, conn, NULL,
+	  "$B***$0 Reconnecting in %d %s (/disconnect to stop)",
+	  secs < 60 ? secs : secs / 60,
+	  secs < 60 ? "seconds" : secs == 60 ? "minute" : "minutes");
+}
+
+/* ------------------------------------------------------------------ */
+/* MacIRC: the notify list (Settings > Lists): MONITOR where the server */
+/* has it, else asking with ISON once a minute                          */
+/* ------------------------------------------------------------------ */
+
+static void
+irc_notify_start(struct irc_connection *conn)
+{
+	char nicks[LISTS_LEN], e[64];
+	const char *p = lists_notify;
+
+	conn->notify_online[0] = '\0';
+	conn->ison_next = 0;
+	if (!conn->has_monitor)
+		return;			/* irc_notify_poll asks */
+	nicks[0] = '\0';
+	while ((p = lists_next(p, e, sizeof(e))) != NULL) {
+		if (nicks[0])
+			strlcat(nicks, ",", sizeof(nicks));
+		strlcat(nicks, e, sizeof(nicks));
+	}
+	irc_printf(conn, "MONITOR C\r\n");
+	if (nicks[0])
+		irc_printf(conn, "MONITOR + %s\r\n", nicks);
+}
+
+static void
+irc_notify_poll(struct irc_connection *conn)
+{
+	char nicks[LISTS_LEN], e[64];
+	const char *p = lists_notify;
+
+	if (conn->has_monitor || lists_notify[0] == '\0' ||
+	  TickCount() < conn->ison_next)
+		return;
+	conn->ison_next = TickCount() + 60 * 60L;
+	nicks[0] = '\0';
+	while ((p = lists_next(p, e, sizeof(e))) != NULL) {
+		if (nicks[0])
+			strlcat(nicks, " ", sizeof(nicks));
+		strlcat(nicks, e, sizeof(nicks));
+	}
+	conn->ison_pending = true;
+	irc_printf(conn, "ISON %s\r\n", nicks);
+}
+
+/* an ISON reply to our asking: who came, who went */
+static void
+irc_notify_ison(struct irc_connection *conn, const char *online)
+{
+	char e[64];
+	const char *p;
+
+	conn->ison_pending = false;
+	for (p = online; (p = lists_next(p, e, sizeof(e))) != NULL; )
+		if (!lists_contains(conn->notify_online, e)) {
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 $B%s$0 is on IRC", e);
+			if (conn->chatter->focusable)
+				notify(conn->chatter->focusable, NULL, NULL);
+		}
+	for (p = conn->notify_online; (p = lists_next(p, e, sizeof(e))); )
+		if (!lists_contains(online, e))
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 $B%s$0 has left IRC", e);
+	strlcpy(conn->notify_online, online, sizeof(conn->notify_online));
+}
+
+/* the notify list changed: every connection watches the new one */
+void
+irc_notify_changed(void)
+{
+	struct irc_connection *conn;
+
+	SLIST_FOREACH(conn, &irc_connections_list, list)
+		if (conn->state == IRC_STATE_CONNECTED)
+			irc_notify_start(conn);
 }
 
 short
@@ -958,6 +1070,9 @@ irc_process_server(struct irc_connection *conn)
 		if (strcmp(msg.cmd, "PRIVMSG") == 0) {
 			user = irc_parse_user(msg.source);
 			size = strlen(msg.msg);
+			/* MacIRC: Settings > Lists, /ignore */
+			if (lists_ignored(user->nick, user->username, user->hostname))
+				return true;
 
 			if (msg.msg[0] == '\1' && msg.msg[size - 1] == '\1') {
 				/* CTCP or a /me action */
@@ -1074,6 +1189,9 @@ irc_process_server(struct irc_connection *conn)
 						us = NULL;
 				} else
 					us = NULL;
+				/* MacIRC: Settings > Lists' highlight words */
+				if (us == NULL && lists_highlighted(msg.msg))
+					us = msg.msg;
 				
 				if (us) {
 					/* mention to us, highlight */
@@ -1247,6 +1365,9 @@ irc_process_server(struct irc_connection *conn)
 				/* MacIRC: a CTCP reply (PING, VERSION, TIME...) */
 				char *reply = msg.msg + 1, *end;
 				user = irc_parse_user(msg.source);
+				if (lists_ignored(user->nick, user->username,
+				  user->hostname))
+					return true;
 				if ((end = strchr(reply, '\1')))
 					*end = '\0';
 				if (strncmp(reply, "PING ", 5) == 0)
@@ -1264,6 +1385,9 @@ irc_process_server(struct irc_connection *conn)
 			} else {
 				/* user notice */
 				user = irc_parse_user(msg.source);
+				if (lists_ignored(user->nick, user->username,
+				  user->hostname))
+					return true;
 				chatter_printf(conn->chatter, conn, user->nick,
 				  "$p$Bnotice:[$k%s$c($0%s@%s$B)]$0$/ %s",
 				  user->nick, user->username, user->hostname, msg.msg);
@@ -1329,6 +1453,9 @@ irc_process_server(struct irc_connection *conn)
 		if (strcmp(msg.cmd, "INVITE") == 0) {
 			/* MacIRC */
 			user = irc_parse_user(msg.source);
+			if (lists_ignored(user->nick, user->username,
+			  user->hostname))
+				return true;
 			sounds_event(SND_INVITE);
 			chatter_printf(conn->chatter, conn, NULL,
 			  "$B***$0 %s invites you to $B%s$0 (type /join %s)",
@@ -1565,6 +1692,8 @@ irc_process_server(struct irc_connection *conn)
 		if (!conn->did_autojoin) {
 			conn->did_autojoin = true;
 			oper_autologin(conn);	/* MacIRC: Admin > Server Operator */
+			conn->reconnects = 0;	/* MacIRC: connected again */
+			irc_notify_start(conn);	/* MacIRC: Settings > Lists */
 			if (conn->channel_autojoin && conn->channel_autojoin[0])
 				irc_printf(conn, "JOIN %s\r\n", conn->channel_autojoin);
 			irc_run_autoexec(conn);
@@ -1685,6 +1814,10 @@ irc_process_server(struct irc_connection *conn)
 		return true;
 	case 302:
 	case 303:
+		if (msg.code == 303 && conn->ison_pending) {
+			irc_notify_ison(conn, msg.msg);	/* MacIRC: notify list */
+			return true;
+		}
 		chatter_printf(conn->chatter, conn, NULL,
 		  "$B***$0 %s$/ %s", msg.code == 303 ? "On IRC:" : "Userhost:",
 		  msg.msg[0] ? msg.msg : "(nobody)");
@@ -1843,6 +1976,9 @@ irc_isupport_token(struct irc_connection *conn, const char *t)
 			strlcpy(conn->prefix_chars, close + 1,
 			  sizeof(conn->prefix_chars));
 		}
+	} else if (strncmp(t, "MONITOR", 7) == 0 &&
+	  (t[7] == '\0' || t[7] == '=')) {
+		conn->has_monitor = true;
 	} else if (strncmp(t, "CHANTYPES=", 10) == 0) {
 		strlcpy(conn->chantypes, t + 10, sizeof(conn->chantypes));
 	} else if (strncmp(t, "CHANMODES=", 10) == 0) {
@@ -1990,11 +2126,40 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 		  "/whowas /ctcp /ping /version /time /motd /lusers /info /admin "
 		  "/links /ison /userhost /oper /knock /stats /monitor /quote "
 		  "/kill /kline /unkline /gline /ungline /wallops /rehash "
+		  "/ignore /unignore /notify /unnotify "
 		  "/clear /close /connect /server /reconnect /disconnect /quit");
 		return true;
 	}
 	if (strcasecmp(arg0, "list") == 0) {
 		irc_printf(conn, "LIST%s%s\r\n", args ? " " : "", args ? args : "");
+		return true;
+	}
+	/* MacIRC: Settings > Lists from the Input Line */
+	if (strcasecmp(arg0, "ignore") == 0 || strcasecmp(arg0, "unignore") == 0 ||
+	  strcasecmp(arg0, "notify") == 0 || strcasecmp(arg0, "unnotify") == 0) {
+		bool un = (arg0[0] == 'u' || arg0[0] == 'U');
+		bool ign = strcasecmp(arg0 + (un ? 2 : 0), "ignore") == 0;
+		char *list = ign ? lists_ignore : lists_notify;
+		who = args ? strsep(&args, " ") : NULL;
+		if (who == NULL || *who == '\0') {
+			if (un)
+				goto not_enough;
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 %s:$/ %s", ign ? "Ignoring" : "Notify list",
+			  list[0] ? list : "(nobody)");
+			return true;
+		}
+		if (un ? lists_remove(list, who) : lists_add(list, who))
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 %s $B%s$0", un ? (ign ? "No longer ignoring" :
+			  "No longer watching for") : (ign ? "Ignoring" :
+			  "Watching for"), who);
+		else
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 $B%s$0 %s", who, un ? "isn't on the list" :
+			  "is on the list already");
+		if (!ign)
+			irc_notify_changed();
 		return true;
 	}
 	if (strcasecmp(arg0, "wallops") == 0) {
@@ -2202,6 +2367,7 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		new = irc_connect(conn->chatter, str ? str : conn->hostname,
 		  conn->port, conn->password, conn->nick, conn->ident,
 		  conn->realname, conn->hide_motd, autojoin, conn->use_tls);
+		new->reconnects = conn->reconnects;	/* MacIRC */
 		
 		/* MacIRC: a secure connection is still starting TLS here */
 		if (new->state == IRC_STATE_UNREGISTERED ||
@@ -2324,6 +2490,14 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 	if (strcasecmp(arg0, "disco") == 0 ||
 	  strcasecmp(arg0, "discon") == 0 ||
 	  strcasecmp(arg0, "disconnect") == 0) {
+		if (conn->reconnect_at) {
+			/* MacIRC: waiting to reconnect: not any more */
+			conn->reconnect_at = 0;
+			conn->user_quit = true;
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 Not reconnecting");
+			return;
+		}
 		irc_quit_with_message(conn, str);
 		return;
 	}
@@ -2520,6 +2694,8 @@ char irc_farewell[200];
 void
 irc_quit_with_message(struct irc_connection *conn, char *str)
 {
+	conn->user_quit = true;		/* MacIRC: not a drop: no reconnecting */
+	conn->reconnect_at = 0;
 	if (str == NULL && irc_farewell[0])
 		str = irc_farewell;
 	if (str == NULL && settings.quit_msg[0])

@@ -34,6 +34,7 @@
 #include "chanadmin.h"
 #include "oper.h"
 #include "conns.h"
+#include "lists.h"
 
 NMRec notification = { 0 };
 struct settings settings;
@@ -124,6 +125,7 @@ main(void)
 	sounds_init();		/* the Sounds folder next to MacIRC */
 	modal_idle_hook = network_idle;
 	dlog("main: loading settings");
+	lists_load();		/* MacIRC: Settings > Lists */
 	if (settings_load()) {
 		dlog("main: settings loaded");
 		/* connect to the default server (Settings > Servers) unless
