@@ -1,6 +1,7 @@
 /*
- * Tests MacIRC's tls.c and pin.c natively, against a TLS IRC test server on
- * 127.0.0.1:6697 (tools: ircd_test.py). Exits 0 if everything passed.
+ * Tests MacIRC's tls.c and pin.c natively, against a TLS IRC server on
+ * 127.0.0.1:6697 with a certificate issued to "test.server" and a channel
+ * #mac (ngIRCd, for one). Exits 0 if everything passed.
  */
 #include <stdio.h>
 #include <string.h>
