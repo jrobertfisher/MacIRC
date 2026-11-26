@@ -50,3 +50,43 @@ set_source_files_properties(tls.c macentropy.c secret.c PROPERTIES COMPILE_OPTIO
 target_compile_options(MacIRC PRIVATE -ffunction-sections -Os)
 target_link_libraries(MacIRC KeychainLib mbedtls mbedx509 mbedcrypto OpenTransportApp OpenTransport OpenTptInet)
 set_target_properties(MacIRC PROPERTIES LINK_FLAGS "-Wl,-gc-sections")
+
+# --- Mac#IRC Installer: one application carrying Mac#IRC, its Read Me and
+# its licenses (as MacNTP's installer does) --------------------------------
+add_custom_command(
+    OUTPUT MacIRC.rsrc MacIRC.data
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/extract_fork.py MacIRC.bin MacIRC
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/MacIRC.bin)
+add_custom_command(
+    OUTPUT license.txt readme.txt
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_licenses.py
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/to_mac_text.py ${CMAKE_CURRENT_SOURCE_DIR}/docs/LICENSES.txt license.txt
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/to_mac_text.py ${CMAKE_CURRENT_SOURCE_DIR}/README readme.txt
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE ${CMAKE_CURRENT_SOURCE_DIR}/README
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_licenses.py)
+add_custom_command(
+    OUTPUT installer_res.rsrc.bin
+    COMMAND ${REZ} ${CMAKE_CURRENT_SOURCE_DIR}/installer.r -I${REZ_INCLUDE_PATH} -I${CMAKE_CURRENT_SOURCE_DIR}
+            -o installer_res.rsrc.bin
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    DEPENDS installer.r icons.r license.txt readme.txt MacIRC.rsrc)
+add_custom_target(MacIRC_installer_res DEPENDS installer_res.rsrc.bin)
+add_dependencies(MacIRC_installer_res MacIRC_APPL)
+
+add_application(MacIRCInstaller
+    installer.c
+    ${CMAKE_CURRENT_BINARY_DIR}/installer_res.rsrc.bin
+    CREATOR "MIRi")
+set_target_properties(MacIRCInstaller PROPERTIES
+    COMPILE_OPTIONS "-ffunction-sections;-Os"
+    LINK_FLAGS "-Wl,-gc-sections")
+add_dependencies(MacIRCInstaller_APPL MacIRC_installer_res)
+add_custom_command(TARGET MacIRCInstaller_APPL POST_BUILD
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/mb_rename.py
+        ${CMAKE_CURRENT_BINARY_DIR}/MacIRCInstaller.bin "Mac#IRC Installer"
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/set_bundle_bit.py
+        ${CMAKE_CURRENT_BINARY_DIR}/MacIRCInstaller.bin
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/scrub_paths.py
+        ${CMAKE_CURRENT_BINARY_DIR}/MacIRCInstaller.bin)

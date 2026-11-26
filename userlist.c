@@ -702,12 +702,18 @@ ul_key(struct focusable *f, EventRecord *e)
 				ul_select(i);
 				return;
 			}
-		/* no nick starts that way: the nearest after it, alphabetically */
-		for (i = 0; i < ul.count; i++)
-			if (strncasecmp(ul.nicks[i], ul.find, len) > 0) {
-				ul_select(i);
-				return;
-			}
+		/* no nick starts that way: the nearest after it, alphabetically
+		   (the list is in groups, ops first, so look through them all) */
+		{
+			short best = -1;
+			for (i = 0; i < ul.count; i++)
+				if (strncasecmp(ul.nicks[i], ul.find, len) > 0 &&
+				  (best < 0 || strcasecmp(ul.nicks[i],
+				  ul.nicks[best]) < 0))
+					best = i;
+			if (best >= 0)
+				ul_select(best);
+		}
 		return;
 	}
 	inputline_key(f, e);
