@@ -1416,6 +1416,9 @@ dw_update(struct focusable *f, EventRecord *e)
 	if (e->what == activateEvt)
 		return;
 	EraseRect(&r);
+	if (dw.selected >= row_count())
+		dw.selected = -1;
+	dw_buttons();		/* Accept and Cancel follow the selection */
 	DrawControls(dw.win);
 	draw_rows();
 	MoveTo(0, list_rect().bottom);
