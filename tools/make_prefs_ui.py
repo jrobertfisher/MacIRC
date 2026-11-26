@@ -176,7 +176,7 @@ add('LISTS_NOTE', t, 'StaticText', (TOP + 204, 24, TOP + 252, W - 24),
 add('PANEL', None, 'UserItemOff', (31, 8, H - 40, W - 8))
 
 # --- the server editor (DLOG 141)
-SW, SH = 380, 334
+SW, SH = 380, 352
 server_items = [
     ('OK', 'Button', (SH - 30, SW - 88, SH - 10, SW - 16), 'OK'),
     ('CANCEL', 'Button', (SH - 30, SW - 176, SH - 10, SW - 104), 'Cancel'),
@@ -204,7 +204,7 @@ server_items.append(('SASL_HEAD', 'StaticText', (220, 16, 236, SW - 16),
                      'Account login (SASL), for a registered nick:'))
 sfield('ACCOUNT', 242, 'Account:')
 sfield('ACCOUNT_PW', 266, 'Password:')
-server_items.append(('SASL_NOTE', 'StaticText', (288, 136, 300, SW - 16),
+server_items.append(('SASL_NOTE', 'StaticText', (290, 136, 306, SW - 16),
                      'Logs in as Mac#IRC connects'))
 
 # --- File > Connect (DLOG 142)

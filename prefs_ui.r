@@ -131,12 +131,12 @@ resource 'DITL' (140, "PREFS_DITL") { {
 } };
 
 resource 'DLOG' (141, "SERVER_DLOG") {
-    { 60, 60, 394, 440 }, movableDBoxProc, invisible, noGoAway, 0, 141,
+    { 60, 60, 412, 440 }, movableDBoxProc, invisible, noGoAway, 0, 141,
     "Server", alertPositionMainScreen
 };
 resource 'DITL' (141, "SERVER_DITL") { {
-    { 304, 292, 324, 364 }, Button { enabled, "OK" };
-    { 304, 204, 324, 276 }, Button { enabled, "Cancel" };
+    { 322, 292, 342, 364 }, Button { enabled, "OK" };
+    { 322, 204, 342, 276 }, Button { enabled, "Cancel" };
     { 14, 16, 30, 130 }, StaticText { disabled, "Name:" };
     { 14, 136, 30, 364 }, EditText { enabled, "" };
     { 38, 16, 54, 130 }, StaticText { disabled, "Server address:" };
@@ -156,7 +156,7 @@ resource 'DITL' (141, "SERVER_DITL") { {
     { 242, 136, 258, 364 }, EditText { enabled, "" };
     { 266, 16, 282, 130 }, StaticText { disabled, "Password:" };
     { 266, 136, 282, 364 }, EditText { enabled, "" };
-    { 288, 136, 300, 364 }, StaticText { disabled, "Logs in as Mac#IRC connects" }
+    { 290, 136, 306, 364 }, StaticText { disabled, "Logs in as Mac#IRC connects" }
 } };
 
 resource 'DLOG' (142, "CONNECT2_DLOG") {
