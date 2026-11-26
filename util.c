@@ -1475,13 +1475,16 @@ gestalt_machine_type(void)
 	pname[0] = 0;
 	GetIndString(pname, kMachineNameStrID, (short)resp);
 	if (pname[0] > 0) {
-		short n = pname[0];
-		/* some entries are padded with spaces */
+		short n = pname[0], start = 1;
+		/* some entries are padded with spaces, before or after */
 		while (n > 0 && (pname[n] == ' ' || pname[n] == '\0'))
 			n--;
-		if (n > 0) {
-			memcpy(name, pname + 1, n);
-			name[n] = '\0';
+		while (start <= n && (pname[start] == ' ' ||
+		  pname[start] == '\0'))
+			start++;
+		if (start <= n) {
+			memcpy(name, pname + start, n - start + 1);
+			name[n - start + 1] = '\0';
 			return name;
 		}
 	}
