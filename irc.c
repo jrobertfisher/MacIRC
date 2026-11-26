@@ -987,7 +987,7 @@ irc_register(struct irc_connection *conn)
 	/* MacIRC: an account login (SASL) first, if there's one for this
 	   server: the server waits for CAP END before finishing */
 	{
-		struct sasl_entry *sasl = settings_find_sasl(conn->hostname);
+		struct sasl_entry *sasl = settings_find_sasl(conn->hostname, conn->port);
 		conn->sasl_state = SASL_NONE;
 		conn->sasl_offered = false;
 		if (sasl && settings_pw(sasl->password)[0]) {
@@ -2031,7 +2031,7 @@ base64(const unsigned char *in, size_t len, char *out)
 static void
 irc_sasl_end(struct irc_connection *conn, const char *failed)
 {
-	struct sasl_entry *sasl = settings_find_sasl(conn->hostname);
+	struct sasl_entry *sasl = settings_find_sasl(conn->hostname, conn->port);
 
 	if (conn->sasl_state == SASL_NONE || conn->sasl_state == SASL_DONE)
 		return;
@@ -2082,7 +2082,7 @@ irc_sasl_cap(struct irc_connection *conn, struct irc_msg *msg)
 static void
 irc_sasl_send_login(struct irc_connection *conn)
 {
-	struct sasl_entry *sasl = settings_find_sasl(conn->hostname);
+	struct sasl_entry *sasl = settings_find_sasl(conn->hostname, conn->port);
 	unsigned char plain[1 + 32 + 32 + 64];
 	char enc[((sizeof(plain) + 2) / 3) * 4 + 1], piece[401];
 	size_t a, p, n, len, i;

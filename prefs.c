@@ -491,13 +491,16 @@ server_filter(DialogPtr d, EventRecord *e, short *hit)
 
 /* the SASL login kept for host in the settings being edited */
 static struct sasl_entry *
-edit_sasl(const char *host)
+edit_sasl(const char *host, unsigned short port)
 {
+	char key[sizeof(ps.t.sasl[0].host)];
 	short i;
+
+	sasl_key(key, sizeof(key), host, port);
 
 	for (i = 0; i < MAX_SERVERS; i++)
 		if (ps.t.sasl[i].host[0] && strcasecmp(ps.t.sasl[i].host,
-		  host) == 0)
+		  key) == 0)
 			return &ps.t.sasl[i];
 	return NULL;
 }
@@ -524,7 +527,7 @@ server_edit(struct server_entry *s, bool is_new)
 	long port;
 	bool ok = false;
 	ModalFilterUPP filter = NewModalFilterUPP(server_filter);
-	struct sasl_entry *sasl = s->host[0] ? edit_sasl(s->host) : NULL;
+	struct sasl_entry *sasl = s->host[0] ? edit_sasl(s->host, s->port) : NULL;
 	char account[32];
 
 	d = GetNewDialog(SERVER_DLOG_ID, NULL, (WindowPtr)-1);
@@ -600,10 +603,10 @@ server_edit(struct server_entry *s, bool is_new)
 			strlcpy(s->password, srv_password, sizeof(s->password));
 		s->tls = get_check(d, SI_TLS);
 		s->hide_motd = get_check(d, SI_HIDE_MOTD);
-		/* the account login, under the (maybe new) address */
+		/* the account login, under the (maybe new) address and port */
 		get_text(d, SI_ACCOUNT, account, sizeof(account));
 		if (sasl == NULL && account[0])
-			sasl = edit_sasl(s->host);	/* one for this address */
+			sasl = edit_sasl(s->host, s->port);	/* one already */
 		if (sasl == NULL && account[0]) {
 			for (i = 0; i < MAX_SERVERS && ps.t.sasl[i].host[0]; i++)
 				;
@@ -613,7 +616,7 @@ server_edit(struct server_entry *s, bool is_new)
 			}
 		}
 		if (sasl) {
-			strlcpy(sasl->host, s->host, sizeof(sasl->host));
+			sasl_key(sasl->host, sizeof(sasl->host), s->host, s->port);
 			strlcpy(sasl->account, account, sizeof(sasl->account));
 			if (srv_account_pw[0] ||
 			  !settings_pw_unavailable(sasl->password))

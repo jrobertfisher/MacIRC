@@ -361,14 +361,24 @@ settings_find_oper(const char *host)
 	return NULL;
 }
 
-struct sasl_entry *
-settings_find_sasl(const char *host)
+/* what an account login is kept under: "address:port" */
+void
+sasl_key(char *out, size_t size, const char *host, unsigned short port)
 {
+	snprintf(out, size, "%s:%u", host, (unsigned int)port);
+}
+
+struct sasl_entry *
+settings_find_sasl(const char *host, unsigned short port)
+{
+	char key[sizeof(settings.sasl[0].host)];
 	short i;
+
+	sasl_key(key, sizeof(key), host, port);
 
 	for (i = 0; i < MAX_SERVERS; i++)
 		if (settings.sasl[i].host[0] && settings.sasl[i].account[0] &&
-		  strcasecmp(settings.sasl[i].host, host) == 0)
+		  strcasecmp(settings.sasl[i].host, key) == 0)
 			return &settings.sasl[i];
 	return NULL;
 }

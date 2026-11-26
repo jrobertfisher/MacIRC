@@ -55,11 +55,12 @@ struct oper_entry {
 /* the MacIRC Preferences file: this struct as it is in memory. A file of
    another version or size is ignored (MacIRC starts from Settings, with
    the defaults) rather than misread. */
-/* a SASL login for a server (the server editor's Account): the account
+/* a SASL login for a server, by its address and port (the server
+   editor's Account): the account
    is logged in to as Mac#IRC connects; the password is kept as other
    passwords are (see secret.h) */
 struct sasl_entry {
-	char host[64];			/* blank: unused */
+	char host[64];			/* "address:port"; blank: unused */
 	char account[32];
 	char password[64];
 };
@@ -119,7 +120,8 @@ struct settings {
 };
 
 /* the SASL login for host (with an account), or NULL */
-struct sasl_entry *settings_find_sasl(const char *host);
+struct sasl_entry *settings_find_sasl(const char *host, unsigned short port);
+void sasl_key(char *out, size_t size, const char *host, unsigned short port);
 
 /* the saved operator login for host, or NULL */
 struct oper_entry *settings_find_oper(const char *host);
