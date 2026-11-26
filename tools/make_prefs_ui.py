@@ -62,16 +62,16 @@ field('NICK', t, TOP + 28, 'Nickname:')
 field('ALTNICK', t, TOP + 54, 'Alternate nickname:')
 field('IDENT', t, TOP + 80, 'Username:')
 field('REALNAME', t, TOP + 106, 'Real name:')
-add('AUTOEXEC_LABEL', t, 'StaticText', (TOP + 136, 24, TOP + 152, W - 24),
+add('AUTOEXEC_LABEL', t, 'StaticText', (TOP + 130, 24, TOP + 146, W - 24),
     'Commands to run after connecting:')
-add('AUTOEXEC', t, 'EditText', (TOP + 156, 40, TOP + 172, W - 24))
-add('AUTOEXEC_NOTE', t, 'StaticText', (TOP + 184, 40, TOP + 200, W - 24),
+add('AUTOEXEC', t, 'EditText', (TOP + 150, 40, TOP + 166, W - 24))
+add('AUTOEXEC_NOTE', t, 'StaticText', (TOP + 178, 40, TOP + 194, W - 24),
     'Separate with ;   e.g. /join #mac; /away Busy')
-heading('MSG_HEAD', t, TOP + 208, 'Messages')
-field('QUIT_MSG', t, TOP + 230, 'Quit message:')
-field('AWAY_MSG', t, TOP + 256, 'Away message:')
-field('FINGER', t, TOP + 282, 'Finger reply:')
-add('MSG_NOTE', t, 'StaticText', (TOP + 310, 180, TOP + 326, W - 24),
+heading('MSG_HEAD', t, TOP + 200, 'Messages')
+field('QUIT_MSG', t, TOP + 222, 'Quit message:')
+field('AWAY_MSG', t, TOP + 248, 'Away message:')
+field('FINGER', t, TOP + 274, 'Finger reply:')
+add('MSG_NOTE', t, 'StaticText', (TOP + 302, 180, TOP + 318, W - 24),
     'Blank quit message: "MacIRC 1.0 on a" Mac')
 
 # --- Interface
