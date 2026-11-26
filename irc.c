@@ -1940,7 +1940,9 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		  conn->port, conn->password, conn->nick, conn->ident,
 		  conn->realname, conn->hide_motd, autojoin, conn->use_tls);
 		
-		if (new->state == IRC_STATE_UNREGISTERED) {
+		/* MacIRC: a secure connection is still starting TLS here */
+		if (new->state == IRC_STATE_UNREGISTERED ||
+		  new->state == IRC_STATE_TLS_HANDSHAKE) {
 			/* the new connection succeeded, kill the old one */
 			if (conn->state == IRC_STATE_CONNECTED)
 				irc_close_connection(conn);

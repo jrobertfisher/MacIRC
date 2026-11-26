@@ -788,8 +788,13 @@ chatter_idle(struct focusable *focusable, EventRecord *event)
 	}
 	
 	if (redraw) {
+		/* MacIRC: in this window, whichever window was last drawn in */
+		GrafPtr old_port;
+		GetPort(&old_port);
+		SetPort(chatter->win);
 		chatter_draw_tab_bar(chatter);
 		chatter_update_titlebar(chatter);
+		SetPort(old_port);
 	}
 	
 	if (chatter->shadow_refcnt != 0) {

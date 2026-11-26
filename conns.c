@@ -123,6 +123,12 @@ draw_rows(void)
 		if (r.top >= lr.bottom)
 			break;
 		describe(c, l1, l2, sizeof(l1));
+		if (n == cw.selected) {
+			RGBColor sel = { 0xCCCC, 0xCCCC, 0xFFFF };
+			RGBForeColor(&sel);
+			PaintRect(&r);
+			RGBForeColor(&black);
+		}
 		/* a status light: green connected, amber on the way, red not */
 		dot = c->state == IRC_STATE_CONNECTED ? &green :
 		  c->state >= IRC_STATE_TLS_HANDSHAKE ? &amber : &red;
@@ -145,8 +151,6 @@ draw_rows(void)
 		RGBForeColor(&black);
 		MoveTo(r.left, r.bottom - 1);
 		LineTo(r.right, r.bottom - 1);
-		if (n == cw.selected)
-			InvertRect(&r);
 	}
 	if (total == 0) {
 		MoveTo(lr.left + 8, lr.top + 16);
@@ -258,8 +262,10 @@ cw_mouse_down(struct focusable *f, EventRecord *e)
 	ControlHandle ctl;
 	Rect lr;
 	struct irc_connection *c;
+	GrafPtr old_port;
 
 	(void)f;
+	GetPort(&old_port);
 	SetPort(cw.win);
 	GlobalToLocal(&p);
 	lr = list_rect();
@@ -274,10 +280,13 @@ cw_mouse_down(struct focusable *f, EventRecord *e)
 			show_server_window(row(cw.selected));
 		last_click = e->when;
 		last_row = cw.selected;
+		SetPort(old_port);
 		return;
 	}
-	if (FindControl(p, cw.win, &ctl) == 0 || !TrackControl(ctl, p, NULL))
+	if (FindControl(p, cw.win, &ctl) == 0 || !TrackControl(ctl, p, NULL)) {
+		SetPort(old_port);
 		return;
+	}
 	c = cw.selected >= 0 ? row(cw.selected) : NULL;
 	if (ctl == cw.connect)
 		show_connect_dialog();
@@ -290,6 +299,7 @@ cw_mouse_down(struct focusable *f, EventRecord *e)
 	} else if (ctl == cw.show && c)
 		show_server_window(c);
 	cw_redraw();
+	SetPort(old_port);
 }
 
 static void
