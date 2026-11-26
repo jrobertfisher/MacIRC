@@ -81,6 +81,8 @@ irc_ctcp_flooded(struct irc_connection *conn)
 }
 
 static char *irc_reply_dest(struct irc_connection *conn, const char *nick);
+static void irc_parse_isupport(struct irc_connection *conn,
+  struct irc_msg *msg);
 
 struct irc_connections_head irc_connections_list =
   SLIST_HEAD_INITIALIZER(irc_connections_list);
@@ -336,6 +338,11 @@ irc_connect(struct chatter *chatter, const char *server,
 	SLIST_INIT(&conn->channels_list);
 	conn->chatter = chatter;
 	conn->state = IRC_STATE_DISCONNECTED;
+	/* MacIRC: RFC 1459's, until the server says otherwise (005) */
+	strlcpy(conn->prefix_modes, "ov", sizeof(conn->prefix_modes));
+	strlcpy(conn->prefix_chars, "@+", sizeof(conn->prefix_chars));
+	strlcpy(conn->chantypes, "#&", sizeof(conn->chantypes));
+	strlcpy(conn->chanmodes, "beI,k,l,imnpst", sizeof(conn->chanmodes));
 	conn->hostname = xstrdup(server);
 	if (conn->hostname == NULL)
 		goto conn_fail;
@@ -1064,7 +1071,7 @@ irc_process_server(struct irc_connection *conn)
 			return true;
 		}
 		if (strcmp(msg.cmd, "MODE") == 0) {
-			if (msg.arg[0][0] == '#' || msg.arg[0][0] == '&')
+			if (irc_is_channel(conn, msg.arg[0]))
 				sounds_event(SND_MODE);
 			if (strcmp(msg.arg[0], conn->nick) == 0)
 				chatter_printf(conn->chatter, conn, NULL,
@@ -1278,6 +1285,8 @@ irc_process_server(struct irc_connection *conn)
 	case 3:
 	case 4:
 	case 5:
+		irc_parse_isupport(conn, &msg);	/* MacIRC */
+		/* FALLTHROUGH */
 	case 250:
 	case 251:
 	case 252:
@@ -1714,11 +1723,164 @@ irc_note_reply_to(struct irc_connection *conn, struct irc_channel *channel,
 
 /* MacIRC: an optional leading #channel in args, else the current tab's */
 static char *
-irc_channel_arg(char **args, struct irc_channel *channel)
+irc_channel_arg(struct irc_connection *conn, char **args,
+  struct irc_channel *channel)
 {
-	if (*args && ((*args)[0] == '#' || (*args)[0] == '&'))
+	if (*args && irc_is_channel(conn, *args))
 		return strsep(args, " ");
 	return channel ? channel->name : NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/* MacIRC: what the server supports (numeric 005, ISUPPORT)            */
+/* ------------------------------------------------------------------ */
+
+static void
+irc_isupport_token(struct irc_connection *conn, const char *t)
+{
+	const char *v;
+
+	if (strncmp(t, "PREFIX=", 7) == 0) {
+		/* "(qaohv)~&@%+" */
+		v = t + 7;
+		if (*v == '\0') {
+			conn->prefix_modes[0] = conn->prefix_chars[0] = '\0';
+		} else if (*v == '(') {
+			const char *close = strchr(v, ')');
+			size_t n;
+			if (close == NULL)
+				return;
+			n = close - v - 1;
+			if (n == 0 || n >= sizeof(conn->prefix_modes) ||
+			  strlen(close + 1) != n)
+				return;
+			memcpy(conn->prefix_modes, v + 1, n);
+			conn->prefix_modes[n] = '\0';
+			strlcpy(conn->prefix_chars, close + 1,
+			  sizeof(conn->prefix_chars));
+		}
+	} else if (strncmp(t, "CHANTYPES=", 10) == 0) {
+		strlcpy(conn->chantypes, t + 10, sizeof(conn->chantypes));
+	} else if (strncmp(t, "CHANMODES=", 10) == 0) {
+		strlcpy(conn->chanmodes, t + 10, sizeof(conn->chanmodes));
+	}
+}
+
+static void
+irc_parse_isupport(struct irc_connection *conn, struct irc_msg *msg)
+{
+	char rest[sizeof(msg->msg)], *p, *t;
+	short i;
+
+	/* the first tokens are in the arguments (after our nick), the rest
+	   in the message, until the ":are supported by this server" */
+	for (i = 1; i < IRC_MSG_MAX_ARGS && msg->arg[i][0]; i++)
+		if (msg->arg[i][0] != ':')
+			irc_isupport_token(conn, msg->arg[i]);
+	if (i < IRC_MSG_MAX_ARGS)
+		return;		/* all of them fit */
+	strlcpy(rest, msg->msg, sizeof(rest));
+	p = rest;
+	while ((t = strsep(&p, " ")) != NULL) {
+		if (t[0] == ':')
+			break;
+		if (t[0])
+			irc_isupport_token(conn, t);
+	}
+}
+
+bool
+irc_is_channel(struct irc_connection *conn, const char *name)
+{
+	const char *types = conn && conn->chantypes[0] ? conn->chantypes :
+	  "#&";
+
+	return name && name[0] && strchr(types, name[0]) != NULL;
+}
+
+/* the flags bit for the prefix at index i ("qaohv": q is the highest) */
+static short
+irc_rank_bit(struct irc_connection *conn, short i)
+{
+	return 1 << (strlen(conn->prefix_modes) - 1 - i);
+}
+
+/* the rank index of a mode letter ('o') or symbol ('@'), or -1 */
+static short
+irc_rank_of(struct irc_connection *conn, char c, bool symbol)
+{
+	const char *p = strchr(symbol ? conn->prefix_chars : conn->prefix_modes,
+	  c);
+
+	return (c && p) ? p - (symbol ? conn->prefix_chars :
+	  conn->prefix_modes) : -1;
+}
+
+char
+irc_nick_prefix(struct irc_connection *conn, short flags)
+{
+	short i, n = strlen(conn->prefix_modes);
+
+	for (i = 0; i < n; i++)
+		if (flags & irc_rank_bit(conn, i))
+			return conn->prefix_chars[i];
+	return '\0';
+}
+
+/* has the rank of mode letter m, or a higher one */
+static bool
+irc_nick_at_least(struct irc_connection *conn, short flags, char m)
+{
+	short r = irc_rank_of(conn, m, false), i;
+
+	if (r < 0)
+		return false;
+	for (i = 0; i <= r; i++)
+		if (flags & irc_rank_bit(conn, i))
+			return true;
+	return false;
+}
+
+bool
+irc_nick_is_op(struct irc_connection *conn, short flags)
+{
+	return irc_nick_at_least(conn, flags, 'o');
+}
+
+bool
+irc_nick_is_halfop(struct irc_connection *conn, short flags)
+{
+	return !irc_nick_is_op(conn, flags) &&
+	  irc_nick_at_least(conn, flags, 'h');
+}
+
+bool
+irc_nick_is_voice(struct irc_connection *conn, short flags)
+{
+	return !irc_nick_is_op(conn, flags) &&
+	  !irc_nick_is_halfop(conn, flags) &&
+	  irc_nick_at_least(conn, flags, 'v');
+}
+
+/* does channel mode m take an argument (when set: add)? */
+static bool
+irc_mode_takes_arg(struct irc_connection *conn, char m, bool add)
+{
+	const char *p = conn->chanmodes;
+	short group = 0;
+
+	if (irc_rank_of(conn, m, false) >= 0)
+		return true;			/* a rank: a nick */
+	for (; *p; p++) {
+		if (*p == ',') {
+			group++;
+			continue;
+		}
+		if (*p == m)
+			/* A (lists) and B always; C only when set; D never */
+			return group <= 1 || (group == 2 && add);
+	}
+	return false;
 }
 
 /* MacIRC: commands Wallops didn't have. Returns true if arg0 was one. */
@@ -1767,7 +1929,7 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 		return true;
 	}
 	if (strcasecmp(arg0, "names") == 0) {
-		chan = irc_channel_arg(&args, channel);
+		chan = irc_channel_arg(conn, &args, channel);
 		irc_printf(conn, "NAMES%s%s\r\n", chan ? " " : "", chan ? chan : "");
 		return true;
 	}
@@ -1791,7 +1953,7 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 	}
 	if (strcasecmp(arg0, "invite") == 0) {
 		who = args ? strsep(&args, " ") : NULL;
-		chan = irc_channel_arg(&args, channel);
+		chan = irc_channel_arg(conn, &args, channel);
 		if (who == NULL || chan == NULL)
 			goto not_enough;
 		irc_printf(conn, "INVITE %s %s\r\n", who, chan);
@@ -1799,7 +1961,7 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 	}
 	if (strcasecmp(arg0, "kick") == 0 || strcasecmp(arg0, "kb") == 0 ||
 	  strcasecmp(arg0, "kickban") == 0) {
-		chan = irc_channel_arg(&args, channel);
+		chan = irc_channel_arg(conn, &args, channel);
 		who = args ? strsep(&args, " ") : NULL;
 		if (chan == NULL || who == NULL)
 			goto not_enough;
@@ -1810,7 +1972,7 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 		return true;
 	}
 	if (strcasecmp(arg0, "ban") == 0 || strcasecmp(arg0, "unban") == 0) {
-		chan = irc_channel_arg(&args, channel);
+		chan = irc_channel_arg(conn, &args, channel);
 		who = args ? strsep(&args, " ") : NULL;
 		if (chan == NULL || who == NULL)
 			goto not_enough;
@@ -1824,7 +1986,7 @@ irc_more_commands(struct irc_connection *conn, struct irc_channel *channel,
 		return true;
 	}
 	if (strcasecmp(arg0, "cycle") == 0) {
-		chan = irc_channel_arg(&args, channel);
+		chan = irc_channel_arg(conn, &args, channel);
 		if (chan == NULL)
 			goto not_enough;
 		irc_printf(conn, "PART %s\r\nJOIN %s\r\n", chan, chan);
@@ -2037,7 +2199,7 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 	if (irc_more_commands(conn, channel, query_nick, arg0, str))
 		return;
 	
-	if (str && (str[0] == '#' || str[0] == '&'))
+	if (str && irc_is_channel(conn, str))
 		/* channel specified */
 		channel_name = strsep(&str, " ");
 	else if (channel)
@@ -2367,7 +2529,7 @@ void
 irc_parse_buffered_names(struct irc_channel *channel)
 {
 	char *nick, *tline;
-	short flags, count;
+	short flags, count, r;
 	long start = Ticks;
 	
 	if (channel->nicks_size)
@@ -2385,17 +2547,17 @@ irc_parse_buffered_names(struct irc_channel *channel)
 	for (tline = channel->nicks_buf; tline != NULL; ) {
 		nick = strsep(&tline, " ");
 		
-		if (nick[0] == '@') {
-			flags = IRC_NICK_FLAG_OP;
-			nick++;
-		} else if (nick[0] == '+') {
-			flags = IRC_NICK_FLAG_VOICE;
-			nick++;
-		} else if (nick[0] == '\0') {
+		if (nick[0] == '\0')
 			/* some servers send a trailing space */
 			break;
-		} else
-			flags = 0;
+		/* MacIRC: the server's rank symbols, any number of them (with
+		   multi-prefix, "@+nick") */
+		flags = 0;
+		while (nick[0] &&
+		  (r = irc_rank_of(channel->connection, nick[0], true)) >= 0) {
+			flags |= irc_rank_bit(channel->connection, r);
+			nick++;
+		}
 			
 		irc_add_nick_to_channel(channel, nick, flags, count);
 	}
@@ -2608,52 +2770,53 @@ irc_parse_channel_mode_change(struct irc_channel *channel, char *mode,
 	len = strlen(mode);
 	
 	/* mode:"+mvo-vo" args:"nick1 nick2 nick3 nick4" */
+	/* MacIRC: the ranks and which modes take arguments are the server's
+	   (005), so "+bo mask nick" gives the nick to the o */
+	struct irc_connection *conn = channel->connection;
+	short r;
+
 	for (n = 0; n < len; n++) {
 		switch (mode[n]) {
 		case '+':
 			add = true;
-			break;
+			continue;
 		case '-':
 			add = false;
-			break;
-		case 'v':
-		case 'o':
+			continue;
+		}
+		r = irc_rank_of(conn, mode[n], false);
+		user = NULL;
+		if (irc_mode_takes_arg(conn, mode[n], add)) {
 			user = strsep(&args, " ");
 			if (user == NULL)
 				user = args;
-				
-			cnick = &channel->nicks[channel->first_nick];
-			while (cnick) {
-				if (strcmp(cnick->nick, user) != 0) {
-					if (cnick->next_nick == -1)
-						break;
-					cnick = &channel->nicks[cnick->next_nick];
-					continue;
-				}
-				
-				flags = cnick->flags;
-				if (mode[n] == 'o') {
-					if (add)
-						flags |= IRC_NICK_FLAG_OP;
-					else
-						flags &= ~IRC_NICK_FLAG_OP;
-				} else if (mode[n] == 'v') {
-					if (add)
-						flags |= IRC_NICK_FLAG_VOICE;
-					else
-						flags &= ~IRC_NICK_FLAG_VOICE;
-				}
-				
-				irc_remove_nick_from_channel(channel, cnick->nick);
-				/* cnick is probably invalid now */
-				irc_add_nick_to_channel(channel, user, flags, 0);
-				break;
-			}
-
-			break;
-		default:
+		}
+		if (r < 0) {
 			/* some other channel mode */
 			others = true;
+			continue;
+		}
+		if (user == NULL)
+			continue;
+
+		cnick = &channel->nicks[channel->first_nick];
+		while (cnick && channel->nnicks) {
+			if (strcmp(cnick->nick, user) != 0) {
+				if (cnick->next_nick == -1)
+					break;
+				cnick = &channel->nicks[cnick->next_nick];
+				continue;
+			}
+
+			flags = cnick->flags;
+			if (add)
+				flags |= irc_rank_bit(conn, r);
+			else
+				flags &= ~irc_rank_bit(conn, r);
+
+			irc_remove_nick_from_channel(channel, cnick->nick);
+			/* cnick is probably invalid now */
+			irc_add_nick_to_channel(channel, user, flags, 0);
 			break;
 		}
 	}

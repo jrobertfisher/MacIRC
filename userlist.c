@@ -247,7 +247,10 @@ ul_load(void)
 		ul.flags[ul.count] = nick->flags;
 		if (sel[0] && strcmp(sel, nick->nick) == 0)
 			ul.selected = ul.count;
-		if ((nick->flags & IRC_NICK_FLAG_OP) && ch->connection &&
+		/* (a half-op can kick and set most modes too) */
+		if (ch->connection && (irc_nick_is_op(ch->connection,
+		    nick->flags) || irc_nick_is_halfop(ch->connection,
+		    nick->flags)) &&
 		    strcasecmp(nick->nick, ch->connection->nick) == 0)
 			ul.am_op = true;
 		ul.count++;
@@ -277,9 +280,12 @@ static void
 ul_draw_rows(void)
 {
 	RGBColor black = { 0, 0, 0 }, red = { 0xDDDD, 0, 0 },
-	    blue = { 0, 0, 0xCCCC };
+	    blue = { 0, 0, 0xCCCC }, orange = { 0xCCCC, 0x6666, 0 };
+	struct irc_connection *conn = ul.channel ? ul.channel->connection :
+	    NULL;
 	Rect r;
 	short i, row;
+	char prefix;
 
 	EraseRect(&ul.list_r);
 	TextFont(geneva);
@@ -290,13 +296,16 @@ ul_draw_rows(void)
 			break;
 		SetRect(&r, ul.list_r.left, ul.list_r.top + row * UL_ROW,
 		  ul.list_r.right, ul.list_r.top + (row + 1) * UL_ROW);
-		RGBForeColor(ul.flags[i] & IRC_NICK_FLAG_OP ? &red :
-		  ul.flags[i] & IRC_NICK_FLAG_VOICE ? &blue : &black);
+		/* ops (and owners, admins) red, half-ops orange, voiced
+		   blue, with the server's symbol for their rank */
+		prefix = conn ? irc_nick_prefix(conn, ul.flags[i]) : '\0';
+		RGBForeColor(conn && irc_nick_is_op(conn, ul.flags[i]) ? &red :
+		  conn && irc_nick_is_halfop(conn, ul.flags[i]) ? &orange :
+		  conn && irc_nick_is_voice(conn, ul.flags[i]) ? &blue :
+		  &black);
 		MoveTo(r.left + 4, r.bottom - 3);
-		if (ul.flags[i] & IRC_NICK_FLAG_OP)
-			DrawChar('@');
-		else if (ul.flags[i] & IRC_NICK_FLAG_VOICE)
-			DrawChar('+');
+		if (prefix)
+			DrawChar(prefix);
 		MoveTo(r.left + 12, r.bottom - 3);
 		DrawText(ul.nicks[i], 0, strlen(ul.nicks[i]));
 		RGBForeColor(&black);

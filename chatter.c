@@ -2040,9 +2040,10 @@ chatter_sync_nick_list(struct chatter *chatter, struct irc_channel *channel)
 		ops = voices = 0;
 		nick = &channel->nicks[channel->first_nick];
 		while (nick) {
-			if (nick->flags & IRC_NICK_FLAG_OP)
+			if (irc_nick_is_op(channel->connection, nick->flags))
 				ops++;
-			else if (nick->flags & IRC_NICK_FLAG_VOICE)
+			else if (irc_nick_is_voice(channel->connection,
+			  nick->flags))
 				voices++;
 			
 			if (tab->nick_list)
@@ -2090,13 +2091,9 @@ chatter_insert_to_nick_list(struct chatter *chatter,
 	if (!tab)
 		return;
 	
-	if (nick->flags & IRC_NICK_FLAG_OP) {
-		tnick.nick[0] = '@';
+	if ((tnick.nick[0] = irc_nick_prefix(channel->connection,
+	  nick->flags)))
 		j++;
-	} else if (nick->flags & IRC_NICK_FLAG_VOICE) {
-		tnick.nick[0] = '+';
-		j++;
-	}
 	
 	userlist_changed();
 	if (!tab->nick_list)

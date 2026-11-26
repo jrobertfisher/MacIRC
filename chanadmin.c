@@ -447,7 +447,8 @@ chanadmin_show(void)
 		  channel->nnicks && n; n = n->next_nick >= 0 ?
 		  &channel->nicks[n->next_nick] : NULL)
 			if (strcmp(n->nick, ca.conn->nick) == 0) {
-				op = (n->flags & IRC_NICK_FLAG_OP) != 0;
+				op = irc_nick_is_op(ca.conn, n->flags) ||
+				  irc_nick_is_halfop(ca.conn, n->flags);
 				break;
 			}
 		if (!op)

@@ -50,8 +50,6 @@ struct irc_user {
 struct irc_channel_nick {
 	char nick[32];
 	unsigned char flags;
-#define IRC_NICK_FLAG_OP	(1 << 0)
-#define IRC_NICK_FLAG_VOICE	(1 << 1)
 	short next_nick;
 };
 
@@ -93,6 +91,11 @@ struct irc_connection {
 	bool show_stats;		/* MacIRC: /lusers asked for the stats */
 	bool use_tls;			/* MacIRC: a secure connection */
 	bool oper;			/* MacIRC: logged in as a server operator */
+	/* MacIRC: what the server says it supports (numeric 005) */
+	char prefix_modes[8];		/* channel ranks, highest first: "qaohv" */
+	char prefix_chars[8];		/* their symbols: "~&@%+" */
+	char chantypes[8];		/* channel name prefixes: "#&" */
+	char chanmodes[64];		/* "A,B,C,D": which modes take arguments */
 	struct irc_tls *tls;		/* MacIRC: TLS session (port 6697), or NULL */
 	unsigned long tls_start;
 	struct irc_channels_head channels_list;
@@ -132,6 +135,14 @@ struct irc_channel *irc_find_channel(struct irc_connection *conn,
   char *channame);
 void irc_process_input(struct irc_connection *conn,
   struct irc_channel *channel, char *query_nick, char *input);
+/* MacIRC: nick ranks in a channel (struct irc_channel_nick's flags: a bit
+   for each of the server's prefixes, the highest rank the highest bit) */
+char irc_nick_prefix(struct irc_connection *conn, short flags);
+bool irc_nick_is_op(struct irc_connection *conn, short flags);
+bool irc_nick_is_halfop(struct irc_connection *conn, short flags);
+bool irc_nick_is_voice(struct irc_connection *conn, short flags);
+/* MacIRC: is name a channel (by the server's channel types)? */
+bool irc_is_channel(struct irc_connection *conn, const char *name);
 void irc_part_channel(struct irc_connection *conn,
   struct irc_channel *channel);
   
