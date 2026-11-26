@@ -160,11 +160,11 @@ sfield('PORT', 62, 'Port:', right=200)
 server_items.append(('TLS', 'CheckBox', (60, 214, 78, SW - 16), 'Secure (TLS)'))
 sfield('PASSWORD', 88, 'Server password:')
 sfield('CHANNELS', 112, 'Join channels:')
-server_items.append(('CHAN_NOTE', 'StaticText', (130, 136, 146, SW - 16),
+server_items.append(('CHAN_NOTE', 'StaticText', (134, 136, 150, SW - 16),
                      'e.g. #mac,#retro'))
-server_items.append(('HIDE_MOTD', 'CheckBox', (152, 16, 170, SW - 16),
+server_items.append(('HIDE_MOTD', 'CheckBox', (156, 16, 174, SW - 16),
                      'Hide the message of the day'))
-server_items.append(('TLS_NOTE', 'StaticText', (176, 16, 208, SW - 16),
+server_items.append(('TLS_NOTE', 'StaticText', (180, 16, 212, SW - 16),
                      'Secure connections usually use port 6697; plain ones 6667.'))
 
 # --- File > Connect (DLOG 142)

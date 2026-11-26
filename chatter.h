@@ -127,6 +127,11 @@ struct chatter * chatter_init(const char *server,
   const char *ident, const char *realname, bool hide_motd,
   const char *channel, bool tls);
 void chatter_update_titlebar(struct chatter *chatter);
+/* MacIRC: the chat text font from Settings, and its metrics in w */
+void chatter_font(WindowPtr w, short *font, short *size, short *ascent,
+  short *height);
+/* MacIRC: applies changed Settings to the open windows */
+void chatter_apply_settings(void);
 size_t chatter_printf(struct chatter *chatter, struct irc_connection *conn,
   char *dest_tab, const char *format, ...);
 void chatter_insert_to_nick_list(struct chatter *chatter,

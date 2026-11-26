@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
+#include <ctype.h>
 #include "chatter.h"
 #include "irc.h"
 #include "settings.h"
@@ -28,7 +29,7 @@
 #include "utf8.h"
 
 #define NICK_LIST_WIDTH			75
-#define CHATTER_SCRAP_ELEMENTS	20
+#define CHATTER_SCRAP_ELEMENTS	64
 #define MAX_TAB_WIDTH			120
 #define TAB_BAR_HEIGHT			15
 
@@ -1412,6 +1413,195 @@ chatter_find_tab(struct chatter *chatter, struct irc_connection *conn,
 	return NULL;
 }
 
+/* MacIRC: the chat text font (File > Settings > Interface), and its
+   line metrics in w */
+void
+chatter_font(WindowPtr w, short *font, short *size, short *ascent,
+  short *height)
+{
+	GrafPtr old_port;
+	FontInfo fi;
+	short old_font, old_size;
+	Str255 name;
+
+	*font = CHATTER_FONT;
+	if (settings.font_name[0]) {
+		short n = strlen(settings.font_name);
+		name[0] = n;
+		memcpy(name + 1, settings.font_name, n);
+		GetFNum(name, font);
+		if (*font == 0 && !EqualString(name, "\pChicago", false, false))
+			*font = CHATTER_FONT;	/* not installed */
+	}
+	*size = settings.font_size >= 6 && settings.font_size <= 24 ?
+	  settings.font_size : CHATTER_FONT_SIZE;
+
+	GetPort(&old_port);
+	SetPort(w);
+	old_font = w->txFont;
+	old_size = w->txSize;
+	TextFont(*font);
+	TextSize(*size);
+	GetFontInfo(&fi);
+	TextFont(old_font);
+	TextSize(old_size);
+	SetPort(old_port);
+	*ascent = fi.ascent;
+	*height = fi.ascent + fi.descent + fi.leading;
+}
+
+/* MacIRC: a line's color: yours ($o), someone else's message ($m), a
+   private one ($p), or else an event's, from the codes before "$/" */
+static RGBColor
+chatter_line_color(const char *buf, size_t len)
+{
+	size_t n;
+
+	for (n = 0; n + 1 < len; n++) {
+		if (buf[n] != '$')
+			continue;
+		switch (buf[++n]) {
+		case 'o': return settings.col_own;
+		case 'm': return settings.col_other;
+		case 'p': return settings.col_priv;
+		case '/': return settings.col_event;
+		}
+	}
+	return settings.col_event;
+}
+
+/* MacIRC: a nick's color, the same every time: picked from colors that
+   read well on white */
+static RGBColor
+nick_color(const char *nick, size_t len)
+{
+	static const RGBColor palette[] = {
+		{ 0xB000, 0x0000, 0x0000 },	/* red */
+		{ 0x0000, 0x7000, 0x0000 },	/* green */
+		{ 0x0000, 0x0000, 0xC000 },	/* blue */
+		{ 0x8000, 0x0000, 0x8000 },	/* purple */
+		{ 0x0000, 0x7000, 0x7000 },	/* teal */
+		{ 0xA000, 0x5000, 0x0000 },	/* brown */
+		{ 0xC000, 0x0000, 0x6000 },	/* magenta */
+		{ 0x3000, 0x5000, 0x9000 },	/* slate */
+		{ 0x5000, 0x7000, 0x0000 },	/* olive */
+		{ 0x6000, 0x3000, 0xA000 },	/* violet */
+		{ 0xC000, 0x4000, 0x0000 },	/* orange */
+		{ 0x0000, 0x5000, 0x5000 },	/* dark cyan */
+	};
+	unsigned short h = 0;
+	size_t n;
+
+	for (n = 0; n < len && nick[n] != '$'; n++)
+		h = h * 31 + (unsigned char)nick[n];
+	return palette[h % (sizeof(palette) / sizeof(palette[0]))];
+}
+
+/* MacIRC: starts a new style run at offset at, copying the current one
+   (or reuses the current one if nothing is in it yet); NULL when out of
+   room, and the style stays as it is */
+static ScrpSTElement *
+style_run(StScrpRec *rec, ScrpSTElement *cur, size_t *in_style, size_t at)
+{
+	ScrpSTElement *e = cur;
+
+	if (*in_style > 0) {
+		if (rec->scrpNStyles >= CHATTER_SCRAP_ELEMENTS)
+			return NULL;
+		e = &rec->scrpStyleTab[rec->scrpNStyles++];
+		*e = *cur;
+		*in_style = 0;
+	}
+	e->scrpStartChar = at;
+	return e;
+}
+
+/* MacIRC: the 16 mIRC colors. White (0) is shown light gray: there are
+   no background colors here, and white on white can't be read. */
+static const RGBColor mirc_palette[16] = {
+	{ 0xC000, 0xC000, 0xC000 }, { 0x0000, 0x0000, 0x0000 },
+	{ 0x0000, 0x0000, 0x7F7F }, { 0x0000, 0x9393, 0x0000 },
+	{ 0xFFFF, 0x0000, 0x0000 }, { 0x7F7F, 0x0000, 0x0000 },
+	{ 0x9C9C, 0x0000, 0x9C9C }, { 0xFCFC, 0x7F7F, 0x0000 },
+	{ 0xD0D0, 0xB0B0, 0x0000 }, { 0x0000, 0xFCFC, 0x0000 },
+	{ 0x0000, 0x9393, 0x9393 }, { 0x0000, 0xD0D0, 0xD0D0 },
+	{ 0x0000, 0x0000, 0xFCFC }, { 0xFFFF, 0x0000, 0xFFFF },
+	{ 0x7F7F, 0x7F7F, 0x7F7F }, { 0xA0A0, 0xA0A0, 0xA0A0 },
+};
+
+/* reads up to two digits at buf[*n + 1...]; -1 if none */
+static short
+mirc_number(const char *buf, size_t len, size_t *n)
+{
+	short v = -1, i;
+
+	for (i = 0; i < 2 && *n + 1 < len && buf[*n + 1] >= '0' &&
+	  buf[*n + 1] <= '9'; i++) {
+		(*n)++;
+		v = (v < 0 ? 0 : v * 10) + (buf[*n] - '0');
+	}
+	return v;
+}
+
+/* MacIRC: an mIRC formatting code at buf[n] (bold, italic, underline,
+   color, reset): changes the style; returns where the code ends */
+static size_t
+mirc_code(const char *buf, size_t len, size_t n, StScrpRec *rec,
+  ScrpSTElement **ele, size_t *in_style, size_t at, RGBColor line_color)
+{
+	ScrpSTElement *e;
+	unsigned char c = buf[n];
+	short fg = -1;
+	RGBColor color = line_color;
+	bool set_color = false;
+
+	if (c == 0x03) {
+		fg = mirc_number(buf, len, &n);
+		if (fg >= 0 && n + 2 < len && buf[n + 1] == ',' &&
+		  buf[n + 2] >= '0' && buf[n + 2] <= '9') {
+			n++;
+			mirc_number(buf, len, &n);	/* background: not shown */
+		}
+		if (fg >= 0 && fg < 16)
+			color = mirc_palette[fg];
+		set_color = true;
+	} else if (c == 0x04) {
+		/* a hex color: skipped */
+		short i;
+		for (i = 0; i < 6 && n + 1 < len &&
+		  isxdigit((unsigned char)buf[n + 1]); i++)
+			n++;
+		return n;
+	} else if (c == 0x11 || c == 0x16 || c == 0x1E)
+		return n;		/* monospace, reverse, strikethrough */
+
+	if (!settings.mirc_colors)
+		return n;		/* turned off: the codes are just removed */
+	if ((e = style_run(rec, *ele, in_style, at)) == NULL)
+		return n;
+	*ele = e;
+	switch (c) {
+	case 0x02:
+		e->scrpFace ^= bold;
+		break;
+	case 0x1D:
+		e->scrpFace ^= italic;
+		break;
+	case 0x1F:
+		e->scrpFace ^= underline;
+		break;
+	case 0x0F:
+		e->scrpFace = 0;
+		e->scrpColor = line_color;
+		break;
+	case 0x03:
+		if (set_color)
+			e->scrpColor = color;
+		break;
+	}
+	return n;
+}
+
 size_t
 chatter_printf(struct chatter *chatter, struct irc_connection *conn,
   char *dest_tab, const char *format, ...)
@@ -1424,6 +1614,9 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 	GrafPtr old_port;
 	va_list argptr;
 	size_t len, n, buf_out_len, in_this_style;
+	ScrpSTElement *e;
+	RGBColor line_color;
+	short font, size, ascent;
 	unsigned long now;
 	DateTimeRec dt;
 	short line_height = 0;
@@ -1474,35 +1667,31 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 	} else
 		HLock(scrp_rec_h);
 	
-	line_height = CHATTER_FONT_SIZE + 3;
-	
+	chatter_font(chatter->win, &font, &size, &ascent, &line_height);
+	line_color = chatter_line_color(conv_buf, len);
+
 	scrp_rec = (StScrpRec *)(*scrp_rec_h);
 	scrp_rec->scrpNStyles = 1;
-	scrp_ele = &scrp_rec->scrpStyleTab[scrp_rec->scrpNStyles - 1];
+	scrp_ele = &scrp_rec->scrpStyleTab[0];
 	scrp_ele->scrpStartChar = 0;
 	scrp_ele->scrpHeight = line_height;
-	scrp_ele->scrpAscent = CHATTER_FONT_SIZE;
-	scrp_ele->scrpFont = CHATTER_FONT;
-	scrp_ele->scrpSize = CHATTER_FONT_SIZE;
+	scrp_ele->scrpAscent = ascent;
+	scrp_ele->scrpFont = font;
+	scrp_ele->scrpSize = size;
 	scrp_ele->scrpFace = 0;
+	scrp_ele->scrpColor = line_color;
 
 	for (n = 0, buf_out_len = 0, in_this_style = 0; n < len; n++) {
-		if (!stop_formatting && conv_buf[n] == '$') {
-			if (in_this_style > 0) {
-				scrp_rec->scrpNStyles++;
-				if (scrp_rec->scrpNStyles >= CHATTER_SCRAP_ELEMENTS) {
-					warn("chatter_printf: too many elements");
-					return 0;
-				}
-				prev_scrp_ele = scrp_ele;
-				scrp_ele = &scrp_rec->scrpStyleTab[
-				  scrp_rec->scrpNStyles - 1];
-				/* carry style forward */
-				memcpy(scrp_ele, prev_scrp_ele, sizeof(ScrpSTElement));
-			}
-			scrp_ele->scrpStartChar = buf_out_len;
-			
-			switch (conv_buf[n + 1]) {
+		unsigned char c = conv_buf[n];
+
+		if (!stop_formatting && c == '$') {
+			c = conv_buf[++n];
+			/* MacIRC: a new style run, unless out of room */
+			if ((e = style_run(scrp_rec, scrp_ele, &in_this_style,
+			  buf_out_len)) == NULL)
+				continue;
+			scrp_ele = e;
+			switch (c) {
 			case 'B':
 				scrp_ele->scrpFace |= bold | condense;
 				break;
@@ -1515,21 +1704,38 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 			case 'S':
 				scrp_ele->scrpSize++;
 				break;
+			case 'k':
+				/* MacIRC: the nick that follows, in its own color */
+				if (settings.nick_colors)
+					scrp_ele->scrpColor = nick_color(conv_buf + n + 1,
+					  len - n - 1);
+				break;
+			case 'c':
+				scrp_ele->scrpColor = line_color;
+				break;
 			case '/':
 				stop_formatting = true;
 				/* FALLTHROUGH */
 			case '0':
 				scrp_ele->scrpHeight = line_height;
-				scrp_ele->scrpAscent = CHATTER_FONT_SIZE;
-				scrp_ele->scrpFont = CHATTER_FONT;
-				scrp_ele->scrpSize = CHATTER_FONT_SIZE;
+				scrp_ele->scrpAscent = ascent;
+				scrp_ele->scrpFont = font;
+				scrp_ele->scrpSize = size;
 				scrp_ele->scrpFace = 0;
+				scrp_ele->scrpColor = line_color;
 				break;
 			}
-			n++;
 			continue;
 		}
-		buf_out[buf_out_len++] = conv_buf[n];
+		if (stop_formatting && (c == 0x02 || c == 0x03 || c == 0x04 ||
+		  c == 0x0F || c == 0x11 || c == 0x16 || c == 0x1D ||
+		  c == 0x1E || c == 0x1F)) {
+			/* MacIRC: mIRC formatting in what people typed */
+			n = mirc_code(conv_buf, len, n, scrp_rec, &scrp_ele,
+			  &in_this_style, buf_out_len, line_color);
+			continue;
+		}
+		buf_out[buf_out_len++] = c;
 		in_this_style++;
 	}
 	
@@ -1612,6 +1818,39 @@ no_overflow:
 	SetPort(old_port);
 	
 	return buf_out_len;
+}
+
+/* MacIRC: Settings changed: the chat text in every window takes the new
+   font and size (colors apply to new lines) */
+void
+chatter_apply_settings(void)
+{
+	struct chatter *w;
+	struct chatter_tab *tab;
+	TextStyle ts;
+	GrafPtr old_port;
+	short font, size, ascent, height;
+
+	GetPort(&old_port);
+	SLIST_FOREACH(w, &chatters_list, list) {
+		chatter_font(w->win, &font, &size, &ascent, &height);
+		SetPort(w->win);
+		SLIST_FOREACH(tab, &w->tabs_list, list) {
+			short start = (*tab->messages_te)->selStart;
+			short end = (*tab->messages_te)->selEnd;
+			memset(&ts, 0, sizeof(ts));
+			ts.tsFont = font;
+			ts.tsSize = size;
+			TESetSelect(0, SHRT_MAX, tab->messages_te);
+			TESetStyle(doFont | doSize, &ts, false, tab->messages_te);
+			TESetSelect(start, end, tab->messages_te);
+			TECalText(tab->messages_te);
+			chatter_autoscroll(w, tab->messages_te,
+			  tab->messages_scroller, true);
+		}
+		InvalRect(&w->win->portRect);
+	}
+	SetPort(old_port);
 }
 
 void

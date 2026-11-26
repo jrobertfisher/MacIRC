@@ -855,7 +855,8 @@ irc_process_server(struct irc_connection *conn)
 				msg.msg[size - 1] = '\0';
 				if (strncmp(msg.msg + 1, "ACTION", 6) == 0) {
 					chatter_printf(conn->chatter, conn, msg.arg[0],
-					  "* %s$/ %s",
+					  "%s* $k%s$c$/ %s",
+					  strcmp(msg.arg[0], conn->nick) == 0 ? "$p" : "$m",
 					  user->nick, msg.msg + 8);
 				} else if (strcmp(msg.arg[0], conn->nick) == 0 &&
 				  strncmp(msg.msg + 1, "DCC ", 4) == 0) {
@@ -938,11 +939,11 @@ irc_process_server(struct irc_connection *conn)
 				if (chatter_find_tab(conn->chatter, conn, user->nick))
 					/* query with this user open */
 					chatter_printf(conn->chatter, conn, user->nick,
-					  "$/<%s> %s",
+					  "$p<$k%s$c>$/ %s",
 					  user->nick, msg.msg);
 				else
 					chatter_printf(conn->chatter, conn, user->nick,
-					  "$B[%s($0%s@%s$B)]$0$/ %s",
+					  "$p$B[$k%s$c($0%s@%s$B)]$0$/ %s",
 					  user->nick, user->username, user->hostname, msg.msg);
 				notify(conn->chatter->focusable, msg.msg,
 				  "Private message from %s", user->nick);
@@ -968,14 +969,14 @@ irc_process_server(struct irc_connection *conn)
 				if (us) {
 					/* mention to us, highlight */
 					chatter_printf(conn->chatter, conn, msg.arg[0],
-					  "<$U%s$0>$/ %s",
+					  "$m<$U$k%s$0>$/ %s",
 					  user->nick, msg.msg);
 					notify(conn->chatter->focusable, msg.msg,
 					  "Mention in %s by %s", msg.arg[0], user->nick);
 					sounds_event(SND_MENTION);
 				} else
 					chatter_printf(conn->chatter, conn, msg.arg[0],
-					  "$/<%s> %s",
+					  "$m<$k%s$c>$/ %s",
 					  user->nick, msg.msg);
 			}
 			return true;
@@ -1155,7 +1156,7 @@ irc_process_server(struct irc_connection *conn)
 				/* user notice */
 				user = irc_parse_user(msg.source);
 				chatter_printf(conn->chatter, conn, user->nick,
-				  "$Bnotice:[%s($0%s@%s$B)]$0$/ %s",
+				  "$p$Bnotice:[$k%s$c($0%s@%s$B)]$0$/ %s",
 				  user->nick, user->username, user->hostname, msg.msg);
 			}
 			return true;
@@ -1955,12 +1956,12 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		if (channel != NULL) {
 			irc_printf(conn, "PRIVMSG %s :%s\r\n", channel->name, str);
 			chatter_printf(conn->chatter, conn, channel->name,
-			  "<$B%s$0>$/ %s",
+			  "$o<$B%s$0>$/ %s",
 			  conn->nick, str);
 		} else if (query_nick != NULL) {
 			irc_printf(conn, "PRIVMSG %s :%s\r\n", query_nick, str);
 			chatter_printf(conn->chatter, conn, query_nick,
-			  "<$B%s$0>$/ %s",
+			  "$o<$B%s$0>$/ %s",
 			  conn->nick, str);
 		} else
 			goto not_in_channel;
@@ -2055,7 +2056,7 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 			goto not_in_channel;
 		chatter_printf(conn->chatter, conn,
 		  channel ? channel->name : query_nick,
-		  "* %s$/ %s",
+		  "$o* %s$/ %s",
 		  conn->nick, str);
 		irc_printf(conn, "PRIVMSG %s :\1ACTION %s\1\r\n",
 		  channel ? channel->name : query_nick, str);
@@ -2081,7 +2082,7 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		if ((tab = chatter_find_tab(conn->chatter, conn, NULL)))
 			tab->ignore_activity = true;
 		chatter_printf(conn->chatter, conn, NULL,
-		  "$B[$0msg$B($0%s$B)]$0$/ %s",
+		  "$o$B[$0msg$B($0%s$B)]$0$/ %s",
 		  arg1, str);
 		if (tab)
 			tab->ignore_activity = false;

@@ -111,9 +111,9 @@ resource 'DITL' (141, "SERVER_DITL") { {
     { 88, 136, 104, 364 }, EditText { enabled, "" };
     { 112, 16, 128, 130 }, StaticText { disabled, "Join channels:" };
     { 112, 136, 128, 364 }, EditText { enabled, "" };
-    { 130, 136, 146, 364 }, StaticText { disabled, "e.g. #mac,#retro" };
-    { 152, 16, 170, 364 }, CheckBox { enabled, "Hide the message of the day" };
-    { 176, 16, 208, 364 }, StaticText { disabled, "Secure connections usually use port 6697; plain ones 6667." }
+    { 134, 136, 150, 364 }, StaticText { disabled, "e.g. #mac,#retro" };
+    { 156, 16, 174, 364 }, CheckBox { enabled, "Hide the message of the day" };
+    { 180, 16, 212, 364 }, StaticText { disabled, "Secure connections usually use port 6697; plain ones 6667." }
 } };
 
 resource 'DLOG' (142, "CONNECT2_DLOG") {

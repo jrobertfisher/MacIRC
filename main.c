@@ -333,8 +333,10 @@ handle_menu(long menu_id)
 			ret = true;
 			break;
 		case FILE_MENU_SETTINGS_ID:
-			if (settings_dialog(-1))
+			if (settings_dialog(-1)) {
 				userlist_show(settings.show_userlist);
+				chatter_apply_settings();
+			}
 			ret = true;
 			break;
 		case FILE_MENU_QUIT_ID:

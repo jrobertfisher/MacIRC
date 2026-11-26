@@ -801,10 +801,10 @@ work_chat(struct dcc *d)
 				if (strncmp(d->line, "\1ACTION ", 8) == 0) {
 					d->line[strlen(d->line) - 1] = '\0';
 					chatter_printf(d->conn->chatter, d->conn, tab,
-					  "* %s$/ %s", d->nick, d->line + 8);
+					  "$p* $k%s$c$/ %s", d->nick, d->line + 8);
 				} else
 					chatter_printf(d->conn->chatter, d->conn, tab,
-					  "$/<%s> %s", d->nick, d->line);
+					  "$p<$k%s$c>$/ %s", d->nick, d->line);
 				d->linelen = 0;
 			} else
 				d->line[d->linelen++] = c;
@@ -1202,11 +1202,11 @@ dcc_chat_say(struct irc_connection *conn, const char *tabnick,
 				len = snprintf(line, sizeof(line), "\1ACTION %s\1\n",
 				  text + 4);
 				chatter_printf(conn->chatter, conn, (char *)tabnick,
-				  "* %s$/ %s", conn->nick, text + 4);
+				  "$o* %s$/ %s", conn->nick, text + 4);
 			} else {
 				len = snprintf(line, sizeof(line), "%s\n", text);
 				chatter_printf(conn->chatter, conn, (char *)tabnick,
-				  "$/<%s> %s", conn->nick, text);
+				  "$o<%s>$/ %s", conn->nick, text);
 			}
 			if (len > sizeof(line) - 1)
 				len = sizeof(line) - 1;
