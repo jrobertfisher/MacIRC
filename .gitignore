@@ -7,3 +7,4 @@ AddressXlation.h
 dnr.c
 dnr.h
 build-host/
+build-debug/

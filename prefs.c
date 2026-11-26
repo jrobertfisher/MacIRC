@@ -602,6 +602,8 @@ server_edit(struct server_entry *s, bool is_new)
 		s->hide_motd = get_check(d, SI_HIDE_MOTD);
 		/* the account login, under the (maybe new) address */
 		get_text(d, SI_ACCOUNT, account, sizeof(account));
+		if (sasl == NULL && account[0])
+			sasl = edit_sasl(s->host);	/* one for this address */
 		if (sasl == NULL && account[0]) {
 			for (i = 0; i < MAX_SERVERS && ps.t.sasl[i].host[0]; i++)
 				;
