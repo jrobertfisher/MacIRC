@@ -9,6 +9,7 @@
 #include "irc.h"
 #include "inputline.h"
 #include "util.h"
+#include "winpos.h"
 
 #define IL_HEIGHT	46
 #define IL_MARGIN	6
@@ -52,6 +53,13 @@ inputline_init(void)
 	bounds.right -= 4;
 	bounds.bottom -= 34;     /* above the Control Strip */
 	bounds.top = bounds.bottom - IL_HEIGHT;
+	{
+		Rect saved;
+		if (winpos_get("input", &saved)) {	/* where it was */
+			bounds = saved;
+			bounds.bottom = bounds.top + IL_HEIGHT;
+		}
+	}
 	il.win = NewWindow(0L, &bounds, "\pInput Line", true, noGrowDocProc,
 	  (WindowPtr)-1L, false, 0);
 	if (il.win == NULL)
@@ -368,6 +376,7 @@ static bool
 il_quit(struct focusable *f)
 {
 	(void)f;
+	winpos_remember("input", il.win);
 	return true;
 }
 

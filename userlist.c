@@ -10,6 +10,7 @@
 #include "inputline.h"
 #include "userlist.h"
 #include "util.h"
+#include "winpos.h"
 #include <Balloons.h>
 
 #define UL_WIDTH	190
@@ -160,6 +161,7 @@ userlist_init(void)
 	bounds.left = bounds.right - UL_WIDTH;
 	bounds.top += GetMBarHeight() + 24;
 	bounds.bottom = bounds.top + UL_HEIGHT;
+	winpos_get("users", &bounds);		/* where it was */
 	ul.win = NewWindow(0L, &bounds, "\pUsers", true, documentProc,
 	  (WindowPtr)-1L, false, 0);
 	if (ul.win == NULL)
@@ -599,5 +601,6 @@ static bool
 ul_quit(struct focusable *f)
 {
 	(void)f;
+	winpos_remember("users", ul.win);
 	return true;
 }

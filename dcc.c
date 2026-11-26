@@ -30,6 +30,7 @@
 
 size_t irc_printf(struct irc_connection *conn, const char *format, ...);
 #include "util.h"
+#include "winpos.h"
 
 #define MAX_DCC		16
 #define DCC_BUF		8192		/* a read or a send at a time */
@@ -1549,6 +1550,7 @@ static bool
 dw_close(struct focusable *f)
 {
 	(void)f;
+	winpos_remember("dcc", dw.win);
 	focusable_hide(dw.focusable);	/* transfers carry on */
 	return false;
 }
@@ -1564,6 +1566,7 @@ static bool
 dw_quit(struct focusable *f)
 {
 	(void)f;
+	winpos_remember("dcc", dw.win);
 	return true;
 }
 
@@ -1589,6 +1592,7 @@ dcc_init(void)
 	if (dw.focusable == NULL || io_buf == NULL)
 		return;
 	SetRect(&bounds, 60, 80, 560, 300);
+	winpos_get("dcc", &bounds);		/* where it was */
 	dw.win = NewWindow(0L, &bounds, "\pDCC Transfers", false,
 	  documentProc, (WindowPtr)-1L, true, 0);
 	if (dw.win == NULL)

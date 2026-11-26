@@ -27,6 +27,7 @@
 #include "inputline.h"
 #include "sounds.h"
 #include "dcc.h"
+#include "winpos.h"
 #include "userlist.h"
 
 NMRec notification = { 0 };
@@ -100,6 +101,7 @@ main(void)
 		panic("No Window menu");
 	update_menu();
 	dlog("main: menus ready");
+	winpos_load();		/* where the windows were */
 	inputline_init();
 	userlist_init();
 	dcc_init();
@@ -539,7 +541,17 @@ void
 handle_exit(void)
 {
 	macentropy_save_seed();      /* MacIRC: keep randomness for next time */
+	{
+		/* MacIRC: remember where the chat windows are */
+		struct chatter *w;
+		char key[64];
+		SLIST_FOREACH(w, &chatters_list, list) {
+			chatter_winpos_key(w, key, sizeof(key));
+			winpos_remember(key, w->win);
+		}
+	}
 	focusables_quit();
+	winpos_save();
 	
 	while (!SLIST_EMPTY(&irc_connections_list))
 		irc_dealloc_connection(SLIST_FIRST(&irc_connections_list));

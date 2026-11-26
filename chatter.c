@@ -22,6 +22,7 @@
 #include "settings.h"
 #include "inputline.h"
 #include "userlist.h"
+#include "winpos.h"
 #include "util.h"
 #include "debuglog.h"
 #include "utf8.h"
@@ -39,6 +40,24 @@ static BitMap shadow_cur_bits;
 void chatter_layout(struct chatter *chatter, bool init, Rect *init_bounds);
 void chatter_update_titlebar(struct chatter *chatter);
 static void chatter_dispose_window(struct chatter *chatter, bool from_close);
+
+/* MacIRC: the remembered-position key for the next child window */
+static char chatter_next_key[64];
+
+/* MacIRC: a window's remembered-position key: "console" for the server
+   window, else its channel or person */
+void
+chatter_winpos_key(struct chatter *chatter, char *out, size_t len)
+{
+	struct chatter_tab *t = SLIST_FIRST(&chatter->tabs_list);
+
+	if (!chatter->child || t == NULL)
+		strlcpy(out, "console", len);
+	else if (t->channel)
+		strlcpy(out, t->channel->name, len);
+	else
+		strlcpy(out, t->query_nick, len);
+}
 void chatter_draw_tab_bar(struct chatter *chatter);
 void chatter_layout_tab(struct chatter *chatter, struct chatter_tab *tab,
   Rect *win_bounds, bool init);
@@ -120,6 +139,11 @@ chatter_new_window(bool child)
 		return NULL;
 	}
 	
+	/* MacIRC: where this window was last time (the server window, or a
+	   channel's or person's window by name) */
+	winpos_get(child ? chatter_next_key : "console", &bounds);
+	chatter_next_key[0] = '\0';
+
 	snprintf(title, sizeof(title), "%s: Disconnected", PROGRAM_NAME);
 	dlog("chatter_init: before NewWindow");
 	chatter->win = NewWindow(0L, &bounds, CtoPstr(title), false,
@@ -169,9 +193,25 @@ chatter_init(const char *server, const unsigned short port,
   const char *password, const char *nick, const char *ident,
   const char *realname, bool hide_motd, const char *channel, bool tls)
 {
-	struct chatter *chatter;
+	struct chatter *chatter, *w;
 	struct chatter_tab *tab;
 	Rect bounds;
+
+	/* MacIRC: one server window; another connection gets a tab in it */
+	SLIST_FOREACH(w, &chatters_list, list) {
+		if (!w->child && !w->closing) {
+			SetPort(w->win);
+			tab = chatter_add_tab(w, NULL, NULL, NULL, NULL);
+			if (tab == NULL)
+				return NULL;
+			tab->conn = irc_connect(w, server, port, password, nick,
+			  ident, realname, hide_motd, channel, tls);
+			focusable_show(w->focusable);
+			chatter_update_titlebar(w);
+			chatter_draw_tab_bar(w);
+			return w;
+		}
+	}
 
 	chatter = chatter_new_window(false);
 	if (chatter == NULL)
@@ -291,6 +331,8 @@ chatter_add_tab(struct chatter *chatter, Rect *win_bounds,
 			SelectWindow(tab->chatter->win);
 			return tab;
 		}
+		strlcpy(chatter_next_key, channel ? channel->name : query_nick,
+		  sizeof(chatter_next_key));
 		w = chatter_new_window(true);
 		if (w == NULL)
 			return NULL;
@@ -581,6 +623,10 @@ chatter_dispose_window(struct chatter *chatter, bool from_close)
 {
 	struct focusable *focusable = chatter->focusable;
 	struct chatter_tab *tab;
+	char key[64];
+
+	chatter_winpos_key(chatter, key, sizeof(key));
+	winpos_remember(key, chatter->win);
 
 	while ((tab = SLIST_FIRST(&chatter->tabs_list)) != NULL) {
 		if (tab->nick_list)
