@@ -461,6 +461,25 @@ prefs_filter(DialogPtr d, EventRecord *e, short *hit)
 	return false;
 }
 
+/* the saved passwords of servers taken out of the list (or given another
+   address) go too */
+static void
+forget_removed_servers(void)
+{
+	short i, j;
+
+	for (i = 0; i < settings.nservers; i++) {
+		const char *host = settings.servers[i].host;
+		if (host[0] == '\0' || settings.servers[i].password[0] == '\0')
+			continue;
+		for (j = 0; j < ps.t.nservers; j++)
+			if (strcasecmp(ps.t.servers[j].host, host) == 0)
+				break;
+		if (j == ps.t.nservers)
+			secret_delete(SECRET_SERVER, host, NULL);
+	}
+}
+
 /* --- the server editor -------------------------------------------------- */
 
 static char srv_password[32];
@@ -847,6 +866,7 @@ settings_dialog(short tab)
 			read_items();
 			if (!validate())
 				continue;
+			forget_removed_servers();
 			settings = ps.t;
 			settings_save(&settings);
 			saved = true;
