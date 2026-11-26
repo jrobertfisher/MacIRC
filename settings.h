@@ -83,7 +83,7 @@ struct settings {
 	char ident[32];
 	char realname[64];
 	char autoexec[200];		/* commands after connecting, ;-separated */
-	char quit_msg[100];		/* blank: "Mac#IRC 1.0 on a <Mac>" */
+	char quit_msg[100];		/* blank: "Mac#IRC <version> on a <Mac>" */
 	char away_msg[100];		/* /away with no message */
 	char finger[100];		/* CTCP FINGER reply (blank: real name) */
 	unsigned long ignores;		/* View menu: ignore joins, quits */
@@ -111,7 +111,7 @@ struct settings {
 	/* CTCP */
 	unsigned char ctcp_version, ctcp_ping, ctcp_time, ctcp_finger,
 	    ctcp_clientinfo, ctcp_flood;
-	char version_reply[100];	/* blank: "Mac#IRC 1.0 on a <Mac>" */
+	char version_reply[100];	/* blank: "Mac#IRC <version> on a <Mac>" */
 	/* Keys */
 	char fkeys[NFKEYS][80];		/* F1-F12: text or commands */
 	/* Servers: SASL logins (last, so adding them only lengthened the

@@ -39,7 +39,7 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 284, 180, 300, 476 }, EditText { enabled, "" };
     { 310, 24, 326, 174 }, StaticText { disabled, "Finger reply:" };
     { 310, 180, 326, 476 }, EditText { enabled, "" };
-    { 332, 180, 348, 476 }, StaticText { disabled, "Blank quit message: \"Mac#IRC 1.0 on a\" Mac" };
+    { 332, 180, 348, 476 }, StaticText { disabled, "Blank quit message: \"Mac#IRC 1.0.1 on a\" Mac" };
     { 46, 20, 62, 476 }, StaticText { disabled, "Windows" };
     { 66, 32, 84, 250 }, CheckBox { enabled, "Open channels in tabs" };
     { 84, 32, 102, 250 }, CheckBox { enabled, "Show the Users window" };
@@ -92,7 +92,7 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 138, 32, 156, 476 }, CheckBox { enabled, "CLIENTINFO: which requests I answer" };
     { 168, 24, 184, 174 }, StaticText { disabled, "Version reply:" };
     { 168, 180, 184, 476 }, EditText { enabled, "" };
-    { 190, 180, 206, 476 }, StaticText { disabled, "Blank: \"Mac#IRC 1.0 on a\" Mac" };
+    { 190, 180, 206, 476 }, StaticText { disabled, "Blank: \"Mac#IRC 1.0.1 on a\" Mac" };
     { 218, 20, 236, 476 }, CheckBox { enabled, "Ignore floods (more than 4 requests in 10 seconds)" };
     { 46, 20, 62, 476 }, StaticText { disabled, "Function keys: text to send, or commands" };
     { 68, 24, 84, 54 }, StaticText { disabled, "F1:" };

@@ -75,7 +75,7 @@ field('QUIT_MSG', t, TOP + 218, 'Quit message:')
 field('AWAY_MSG', t, TOP + 244, 'Away message:')
 field('FINGER', t, TOP + 270, 'Finger reply:')
 add('MSG_NOTE', t, 'StaticText', (TOP + 292, 180, TOP + 308, W - 24),
-    'Blank quit message: "Mac#IRC 1.0 on a" Mac')
+    'Blank quit message: "Mac#IRC 1.0.1 on a" Mac')
 
 # --- Interface
 t = 'Interface'
@@ -141,7 +141,7 @@ for i, (n, label) in enumerate((
     add(n, t, 'CheckBox', (TOP + 26 + i * 18, 32, TOP + 44 + i * 18, W - 24), label)
 field('VERSION_REPLY', t, TOP + 128, 'Version reply:')
 add('VERSION_NOTE', t, 'StaticText', (TOP + 150, 180, TOP + 166, W - 24),
-    'Blank: "Mac#IRC 1.0 on a" Mac')
+    'Blank: "Mac#IRC 1.0.1 on a" Mac')
 add('CTCP_FLOOD', t, 'CheckBox', (TOP + 178, 20, TOP + 196, W - 24),
     'Ignore floods (more than 4 requests in 10 seconds)')
 
