@@ -339,7 +339,7 @@ handle_menu(long menu_id)
 		case FILE_MENU_QUIT_ID:
 			ret = true;
 			if (focusables_quit())
-				ExitToShell();
+				macirc_quit();
 			break;
 		}
 		break;
@@ -537,9 +537,25 @@ update_menu(void)
 		DisableItem(window_menu, WINDOW_MENU_HIDE_ID);
 }
 
+/* MacIRC: quits, running handle_exit first: Retro68 doesn't run atexit
+   handlers when an application quits with ExitToShell, so the seed and
+   window positions weren't saved at quit */
+void
+macirc_quit(void)
+{
+	handle_exit();
+	ExitToShell();
+}
+
 void
 handle_exit(void)
 {
+	static bool done = false;
+
+	if (done)
+		return;
+	done = true;
+
 	macentropy_save_seed();      /* MacIRC: keep randomness for next time */
 	{
 		/* MacIRC: remember where the chat windows are */

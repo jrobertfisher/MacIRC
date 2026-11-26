@@ -1859,7 +1859,7 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 			conn->state = IRC_STATE_DEAD;
 		}
 		if (focusables_quit())
-			ExitToShell();
+			macirc_quit();
 		return;
 	}
 	if (strcasecmp(str, "/connect") == 0 ||

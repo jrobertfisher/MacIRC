@@ -142,6 +142,9 @@ struct chatter_tab * chatter_add_tab(struct chatter *chatter,
 void chatter_close_tab(struct chatter *chatter, struct chatter_tab *tab);
 void chatter_handle_key(struct chatter *chatter, EventRecord *event);
 void chatter_rebuild_window_menu(void);
+
+/* MacIRC (main.c): saves what's kept between launches, then quits */
+void macirc_quit(void);
 void chatter_winpos_key(struct chatter *chatter, char *out, size_t len);
 struct chatter * chatter_for_window_item(short item);
 struct chatter_tab * chatter_find_tab(struct chatter *chatter,
