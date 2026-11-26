@@ -339,7 +339,15 @@ int macentropy_save_seed(void)
 
     err = seed_spec(&spec, true);
     if (err == fnfErr) {
-        err = FSpCreate(&spec, 'MShl', 'MSrs', smSystemScript);
+        err = FSpCreate(&spec, 'MIRC', 'MIrs', smSystemScript);
+    } else if (err == noErr) {
+        /* MacIRC: earlier builds labeled the file as MacShell's */
+        FInfo fi;
+        if (FSpGetFInfo(&spec, &fi) == noErr && fi.fdCreator != 'MIRC') {
+            fi.fdCreator = 'MIRC';
+            fi.fdType = 'MIrs';
+            FSpSetFInfo(&spec, &fi);
+        }
     }
     if (err == noErr)
         err = FSpOpenDF(&spec, fsWrPerm, &ref);

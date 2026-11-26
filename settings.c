@@ -130,6 +130,37 @@ settings_default_server(void)
 	return &settings.servers[settings.default_server];
 }
 
+/*
+ * MacIRC: server passwords are scrambled in the file so they can't be read
+ * at a glance. This is NOT encryption: anyone with the file and this source
+ * can unscramble them. A scrambled one starts with byte 1.
+ */
+#define PW_MARK	1
+
+static void
+scramble(char *pw, size_t size, bool hide)
+{
+	static const unsigned char key[] = "MacIRC preferences are not a vault";
+	size_t i, n;
+
+	if (hide) {
+		n = strlen(pw);
+		if (n == 0 || n >= size - 1)
+			return;
+		memmove(pw + 1, pw, n + 1);
+		pw[0] = PW_MARK;
+		for (i = 1; i <= n; i++)
+			pw[i] ^= key[(i - 1) % (sizeof(key) - 1)] | 0x80;
+	} else {
+		if ((unsigned char)pw[0] != PW_MARK)
+			return;		/* saved before scrambling */
+		for (i = 1; i < size && pw[i]; i++)
+			pw[i] ^= key[(i - 1) % (sizeof(key) - 1)] | 0x80;
+		memmove(pw, pw + 1, size - 1);
+		pw[size - 1] = '\0';
+	}
+}
+
 bool
 settings_load(void)
 {
@@ -165,6 +196,12 @@ settings_load(void)
 	if (rlen != len || tsettings.version != SETTINGS_VERSION)
 		return false;
 	
+	{
+		short i;
+		for (i = 0; i < MAX_SERVERS; i++)
+			scramble(tsettings.servers[i].password,
+			  sizeof(tsettings.servers[i].password), false);
+	}
 	settings = tsettings;
 	return true;
 }
@@ -216,7 +253,17 @@ settings_save(struct settings *tsettings)
 
 	len = sizeof(struct settings);
 	tsettings->version = SETTINGS_VERSION;
-	FSWrite(pb.ioParam.ioRefNum, &len, tsettings);
+	{
+		/* MacIRC: write a copy with the passwords scrambled */
+		static struct settings out;
+		short i;
+		out = *tsettings;
+		for (i = 0; i < MAX_SERVERS; i++)
+			scramble(out.servers[i].password,
+			  sizeof(out.servers[i].password), true);
+		FSWrite(pb.ioParam.ioRefNum, &len, &out);
+		memset(&out, 0, sizeof(out));
+	}
 	FSClose(pb.ioParam.ioRefNum);
 	
 	return;
