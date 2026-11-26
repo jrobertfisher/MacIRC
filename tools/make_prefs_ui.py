@@ -54,8 +54,7 @@ add('MODE_W', t, 'CheckBox', (TOP + 252, 32, TOP + 270, W - 24),
 add('MODE_S', t, 'CheckBox', (TOP + 270, 32, TOP + 288, W - 24),
     'Receive server notices (+s)')
 
-# --- User (fields 26 apart, so their frames don't touch; notes 12 below,
-# clear of the field's frame)
+# --- User (fields 26 apart, so their frames don't touch; notes 6 below)
 t = 'User'
 heading('ID_HEAD', t, TOP + 6, 'Identity')
 field('NICK', t, TOP + 28, 'Nickname:')
@@ -65,13 +64,13 @@ field('REALNAME', t, TOP + 106, 'Real name:')
 add('AUTOEXEC_LABEL', t, 'StaticText', (TOP + 130, 24, TOP + 146, W - 24),
     'Commands to run after connecting:')
 add('AUTOEXEC', t, 'EditText', (TOP + 150, 40, TOP + 166, W - 24))
-add('AUTOEXEC_NOTE', t, 'StaticText', (TOP + 178, 40, TOP + 194, W - 24),
+add('AUTOEXEC_NOTE', t, 'StaticText', (TOP + 172, 40, TOP + 188, W - 24),
     'Separate with ;   e.g. /join #mac; /away Busy')
-heading('MSG_HEAD', t, TOP + 200, 'Messages')
-field('QUIT_MSG', t, TOP + 222, 'Quit message:')
-field('AWAY_MSG', t, TOP + 248, 'Away message:')
-field('FINGER', t, TOP + 274, 'Finger reply:')
-add('MSG_NOTE', t, 'StaticText', (TOP + 302, 180, TOP + 318, W - 24),
+heading('MSG_HEAD', t, TOP + 196, 'Messages')
+field('QUIT_MSG', t, TOP + 218, 'Quit message:')
+field('AWAY_MSG', t, TOP + 244, 'Away message:')
+field('FINGER', t, TOP + 270, 'Finger reply:')
+add('MSG_NOTE', t, 'StaticText', (TOP + 292, 180, TOP + 308, W - 24),
     'Blank quit message: "MacIRC 1.0 on a" Mac')
 
 # --- Interface
@@ -134,9 +133,9 @@ for i, (n, label) in enumerate((
         ('CTCP_CLIENTINFO', 'CLIENTINFO: which requests I answer'))):
     add(n, t, 'CheckBox', (TOP + 26 + i * 18, 32, TOP + 44 + i * 18, W - 24), label)
 field('VERSION_REPLY', t, TOP + 128, 'Version reply:')
-add('VERSION_NOTE', t, 'StaticText', (TOP + 156, 180, TOP + 172, W - 24),
+add('VERSION_NOTE', t, 'StaticText', (TOP + 150, 180, TOP + 166, W - 24),
     'Blank: "MacIRC 1.0 on a" Mac')
-add('CTCP_FLOOD', t, 'CheckBox', (TOP + 184, 20, TOP + 202, W - 24),
+add('CTCP_FLOOD', t, 'CheckBox', (TOP + 178, 20, TOP + 196, W - 24),
     'Ignore floods (more than 4 requests in 10 seconds)')
 
 # the panel's frame: last, so clicks find the items drawn on it first
