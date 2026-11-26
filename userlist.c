@@ -244,16 +244,21 @@ ul_load(void)
 	if (ch->nnicks > ul.room) {
 		/* room for everyone (and some joining), however many */
 		short room = ch->nnicks > 30000 ? 30000 : ch->nnicks + 64;
-		xfree(&ul.nicks);
-		xfree(&ul.flags);
+		if (ul.nicks)
+			xfree(&ul.nicks);
+		if (ul.flags)
+			xfree(&ul.flags);
+		ul.room = 0;
 		ul.nicks = xmalloc((size_t)room * sizeof(ul.nicks[0]));
 		ul.flags = xmalloc(room);
-		ul.room = (ul.nicks && ul.flags) ? room : 0;
-		if (ul.room == 0) {
-			xfree(&ul.nicks);
-			xfree(&ul.flags);
+		if (ul.nicks == NULL || ul.flags == NULL) {
+			if (ul.nicks)
+				xfree(&ul.nicks);
+			if (ul.flags)
+				xfree(&ul.flags);
 			return;
 		}
+		ul.room = room;
 	}
 	nick = &ch->nicks[ch->first_nick];
 	while (nick && ul.count < ul.room) {
