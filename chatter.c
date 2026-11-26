@@ -1048,6 +1048,49 @@ chatter_draw_grow_icon(struct chatter *chatter)
 	HUnlock(chatter->input_te);
 }
 
+/* MacIRC: is this a character that can be in a channel name? */
+static bool
+chan_char(unsigned char c)
+{
+	return c > ' ' && c != ',' && c != 0x07;
+}
+
+/* MacIRC: the #channel (by conn's channel types) at or just before
+   offset in te, into out; false if there isn't one */
+static bool
+chatter_channel_at(TEHandle te, short offset, struct irc_connection *conn,
+  char *out, size_t size)
+{
+	Handle h = (*te)->hText;
+	short len = (*te)->teLength, start, end, n;
+	char *text;
+
+	if (h == NULL || len == 0)
+		return false;
+	text = *h;
+	/* the word under the click (a click just after it counts) */
+	if (offset >= len || !chan_char(text[offset]))
+		offset--;
+	if (offset < 0 || offset >= len || !chan_char(text[offset]))
+		return false;
+	for (start = offset; start > 0 && chan_char(text[start - 1]); start--)
+		;
+	for (end = offset; end < len && chan_char(text[end]); end++)
+		;
+	/* it starts at the channel prefix ("(#mac)" is #mac) */
+	while (start < end && strchr("(<[\"'", text[start]))
+		start++;
+	/* without punctuation that ends a sentence */
+	while (end > start && strchr(".,!?:;)>]\"'", text[end - 1]))
+		end--;
+	n = end - start;
+	if (n < 2 || n >= (short)size || !irc_is_channel(conn, text + start))
+		return false;
+	memcpy(out, text + start, n);
+	out[n] = '\0';
+	return true;
+}
+
 void
 chatter_mouse_down(struct focusable *focusable, EventRecord *event)
 {
@@ -1098,11 +1141,25 @@ chatter_mouse_down(struct focusable *focusable, EventRecord *event)
 	HLock(tab->messages_te);
 	r = (*(tab->messages_te))->viewRect;
 	if (PtInRect(p, &r)) {
+		char chan[64];
 		TEClick(p, ((event->modifiers & shiftKey) != 0), tab->messages_te);
 		HLock(tab->messages_te);
 		if ((*(tab->messages_te))->selStart !=
 		  (*(tab->messages_te))->selEnd)
 			TESetSelect(0, 0, chatter->input_te);
+		else if (!(event->modifiers & shiftKey) && tab->conn &&
+		  tab->conn->state == IRC_STATE_CONNECTED &&
+		  chatter_channel_at(tab->messages_te,
+		  (*(tab->messages_te))->selStart, tab->conn, chan,
+		  sizeof(chan))) {
+			/* MacIRC: a click on a #channel joins it */
+			char cmd[80];
+			HUnlock(tab->messages_te);
+			snprintf(cmd, sizeof(cmd), "/join %s", chan);
+			irc_process_input(tab->conn, tab->channel,
+			  tab->query_nick[0] ? tab->query_nick : NULL, cmd);
+			return;
+		}
 		HUnlock(tab->messages_te);
 		return;
 	}
@@ -1673,8 +1730,10 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 	GrafPtr old_port;
 	va_list argptr;
 	size_t len, n, buf_out_len, in_this_style;
-	ScrpSTElement *e;
+	ScrpSTElement *e, link_saved;
 	RGBColor line_color;
+	size_t link_end = 0;
+	bool in_link = false;
 	short font, size, ascent;
 	unsigned long now;
 	DateTimeRec dt;
@@ -1791,6 +1850,38 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 				break;
 			}
 			continue;
+		}
+		/* MacIRC: a #channel in what people typed: a link (a click
+		   joins it) */
+		if (stop_formatting && in_link && n == link_end) {
+			in_link = false;
+			if ((e = style_run(scrp_rec, scrp_ele, &in_this_style,
+			  buf_out_len)) != NULL) {
+				scrp_ele = e;
+				scrp_ele->scrpFace = link_saved.scrpFace;
+				scrp_ele->scrpColor = link_saved.scrpColor;
+			}
+		}
+		if (stop_formatting && !in_link && irc_is_channel(conn,
+		  conv_buf + n) && (buf_out_len == 0 ||
+		  strchr(" (<[\"'", buf_out[buf_out_len - 1]))) {
+			size_t end = n;
+			while (end < len && chan_char(conv_buf[end]) &&
+			  (unsigned char)conv_buf[end] >= ' ')
+				end++;
+			while (end > n && strchr(".,!?:;)>]\"'",
+			  conv_buf[end - 1]))
+				end--;
+			if (end - n >= 2 && (e = style_run(scrp_rec, scrp_ele,
+			  &in_this_style, buf_out_len)) != NULL) {
+				RGBColor link = { 0, 0, 0xDDDD };
+				link_saved = *e;
+				scrp_ele = e;
+				scrp_ele->scrpFace |= underline;
+				scrp_ele->scrpColor = link;
+				in_link = true;
+				link_end = end;
+			}
 		}
 		if (stop_formatting && (c == 0x02 || c == 0x03 || c == 0x04 ||
 		  c == 0x0F || c == 0x11 || c == 0x16 || c == 0x1D ||
