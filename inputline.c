@@ -103,15 +103,18 @@ inputline_init(void)
 struct chatter *
 inputline_target(void)
 {
-	struct chatter *w;
-	short n;
+	struct chatter *c;
+	WindowPtr w;
 
-	for (n = 0; n < nfocusables; n++) {
-		if (!focusables[n]->visible)
+	/* MacIRC: the real stacking order, front to back (MacIRC's own list
+	   of windows can be out of step with what's on screen) */
+	for (w = FrontWindow(); w != NULL;
+	    w = (WindowPtr)((WindowPeek)w)->nextWindow) {
+		if (!((WindowPeek)w)->visible)
 			continue;
-		SLIST_FOREACH(w, &chatters_list, list) {
-			if (w->focusable == focusables[n])
-				return w;
+		SLIST_FOREACH(c, &chatters_list, list) {
+			if (c->win == w)
+				return c;
 		}
 	}
 	return NULL;
