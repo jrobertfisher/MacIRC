@@ -2918,6 +2918,9 @@ char irc_farewell[200];
 void
 irc_quit_with_message(struct irc_connection *conn, char *str)
 {
+	if (conn->sent_quit)
+		return;			/* MacIRC: once (irc_quit_all) */
+	conn->sent_quit = true;
 	conn->user_quit = true;		/* MacIRC: not a drop: no reconnecting */
 	conn->reconnect_at = 0;
 	if (str == NULL && irc_farewell[0])
@@ -2929,6 +2932,18 @@ irc_quit_with_message(struct irc_connection *conn, char *str)
 	else
 		irc_printf(conn, "QUIT :%s %s on a %s\r\n",
 		  PROGRAM_NAME, get_version(false), gestalt_machine_type());
+}
+
+/* MacIRC: quitting Mac#IRC: QUIT (with the farewell) to every server
+   first, so closing the channel windows afterwards doesn't send PARTs */
+void
+irc_quit_all(void)
+{
+	struct irc_connection *conn;
+
+	SLIST_FOREACH(conn, &irc_connections_list, list)
+		if (conn->state == IRC_STATE_CONNECTED)
+			irc_quit_with_message(conn, NULL);
 }
 
 bool
@@ -2957,7 +2972,7 @@ irc_ask_farewell(void)
 void
 irc_part_channel(struct irc_connection *conn, struct irc_channel *channel)
 {
-	if (conn->state >= IRC_STATE_CONNECTED)
+	if (conn->state >= IRC_STATE_CONNECTED && !conn->sent_quit)
 		irc_printf(conn, "PART %s\r\n", channel->name);
 }
 

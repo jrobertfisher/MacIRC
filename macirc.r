@@ -224,7 +224,7 @@ data 'MIRC' (0, "Owner resource") { $"0B" "Mac#IRC 1.0" };
 resource 'SIZE' (-1) {
     reserved, acceptSuspendResumeEvents, reserved, canBackground,
     doesActivateOnFGSwitch, backgroundAndForeground, dontGetFrontClicks,
-    ignoreChildDiedEvents, is32BitCompatible, notHighLevelEventAware,
+    ignoreChildDiedEvents, is32BitCompatible, isHighLevelEventAware,
     onlyLocalHLEvents, notStationeryAware, dontUseTextEditServices,
     reserved, reserved, reserved,
     1536 * 1024, 1024 * 1024

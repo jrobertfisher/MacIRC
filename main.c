@@ -16,6 +16,8 @@
 
 #include <string.h>
 #include <stdarg.h>
+#include <AppleEvents.h>
+#include <Gestalt.h>
 #include "chatter.h"
 #include "irc.h"
 #include "settings.h"
@@ -55,6 +57,8 @@ void show_connect_dialog(void);
 void network_idle(void);
 void do_connect(struct server_entry *s);
 void macirc_about(void);
+static void install_ae_handlers(void);
+static bool ae_quit_requested = false;
 
 short
 main(void)
@@ -83,6 +87,7 @@ main(void)
 	InitCursor();
 	MaxApplZone();
 	
+	install_ae_handlers();	/* MacIRC: Quit from the Finder, kill, ... */
 	dlog("main: toolbox ready");
 	util_init();
 	dlog("main: util_init done");
@@ -129,8 +134,9 @@ main(void)
 	if (settings_load()) {
 		dlog("main: settings loaded");
 		/* connect to the default server (Settings > Servers) unless
-		   cmd is held down */
-		GetNextEvent(everyEvent, &event);
+		   cmd is held down (looked at without taking an event, so the
+		   Finder's first Apple Event stays for the event loop) */
+		EventAvail(0, &event);
 		if ((event.modifiers & cmdKey) || !settings.autoconnect ||
 		    settings_default_server() == NULL)
 			show_connect_dialog();
@@ -235,6 +241,17 @@ main(void)
 				EndUpdate(event_win);
 				
 			SetPort(old_port);
+			break;
+		case kHighLevelEvent:
+			/* MacIRC: Apple Events (see install_ae_handlers) */
+			AEProcessAppleEvent(&event);
+			if (ae_quit_requested) {
+				ae_quit_requested = false;
+				irc_quit_all();
+				remember_windows();
+				if (focusables_quit())
+					macirc_quit();
+			}
 			break;
 		case app4Evt:
 			if (HiWord(event.message) & (1 << 8)) {
@@ -352,6 +369,7 @@ handle_menu(long menu_id)
 			ret = true;
 			if (!irc_ask_farewell())
 				break;		/* MacIRC: cancelled */
+			irc_quit_all();
 			remember_windows();
 			if (focusables_quit())
 				macirc_quit();
@@ -563,6 +581,55 @@ update_menu(void)
 		EnableItem(window_menu, WINDOW_MENU_HIDE_ID);
 	else
 		DisableItem(window_menu, WINDOW_MENU_HIDE_ID);
+}
+
+/* ------------------------------------------------------------------ */
+/* MacIRC: the four Apple Events every application that takes them must  */
+/* handle. The one that matters is Quit: the Finder sends it at Shut Down */
+/* and Restart, and so do MacShell's kill and AppleScript. It quits as    */
+/* the Quit menu item does, with the usual farewell message and without   */
+/* asking for one, as nobody may be at the Mac.                           */
+/* ------------------------------------------------------------------ */
+
+static pascal OSErr
+ae_open_app(const AppleEvent *ev, AppleEvent *reply, long refcon)
+{
+	(void)ev; (void)reply; (void)refcon;
+	return noErr;
+}
+
+static pascal OSErr
+ae_not_handled(const AppleEvent *ev, AppleEvent *reply, long refcon)
+{
+	(void)ev; (void)reply; (void)refcon;
+	return errAEEventNotHandled;	/* Mac#IRC has no documents */
+}
+
+static pascal OSErr
+ae_quit(const AppleEvent *ev, AppleEvent *reply, long refcon)
+{
+	(void)ev; (void)reply; (void)refcon;
+	/* quit from the event loop, once this event has been answered */
+	ae_quit_requested = true;
+	return noErr;
+}
+
+static void
+install_ae_handlers(void)
+{
+	long resp;
+
+	if (Gestalt(gestaltAppleEventsAttr, &resp) != noErr ||
+	  !(resp & (1L << gestaltAppleEventsPresent)))
+		return;			/* System 6 */
+	AEInstallEventHandler(kCoreEventClass, kAEOpenApplication,
+	  NewAEEventHandlerUPP(ae_open_app), 0, false);
+	AEInstallEventHandler(kCoreEventClass, kAEOpenDocuments,
+	  NewAEEventHandlerUPP(ae_not_handled), 0, false);
+	AEInstallEventHandler(kCoreEventClass, kAEPrintDocuments,
+	  NewAEEventHandlerUPP(ae_not_handled), 0, false);
+	AEInstallEventHandler(kCoreEventClass, kAEQuitApplication,
+	  NewAEEventHandlerUPP(ae_quit), 0, false);
 }
 
 /* MacIRC: quits, running handle_exit first: Retro68 doesn't run atexit

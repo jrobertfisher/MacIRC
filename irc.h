@@ -118,6 +118,7 @@ struct irc_connection {
 	bool sasl_offered;		/* "sasl" was in the CAP LS reply */
 	/* MacIRC: reconnecting after a drop */
 	bool user_quit;			/* disconnected on purpose */
+	bool sent_quit;		/* MacIRC: QUIT sent: no PARTs or second QUIT */
 	short reconnects;		/* tries since the last success */
 	unsigned long reconnect_at;	/* ticks, or 0 */
 	struct irc_tls *tls;		/* MacIRC: TLS session (port 6697), or NULL */
@@ -153,6 +154,7 @@ void irc_close(struct irc_connection *conn);
 extern char irc_farewell[200];
 /* MacIRC: File > Quit's farewell question; false if cancelled */
 bool irc_ask_farewell(void);
+void irc_quit_all(void);
 /* MacIRC: sends a line to the server (with its \r\n) */
 size_t irc_printf(struct irc_connection *conn, const char *format, ...);
 struct irc_channel *irc_find_channel(struct irc_connection *conn,
