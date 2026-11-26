@@ -339,6 +339,7 @@ handle_menu(long menu_id)
 			break;
 		case FILE_MENU_QUIT_ID:
 			ret = true;
+			remember_windows();
 			if (focusables_quit())
 				macirc_quit();
 			break;
@@ -548,6 +549,19 @@ macirc_quit(void)
 	ExitToShell();
 }
 
+/* MacIRC: notes where every window is, before quitting closes them */
+void
+remember_windows(void)
+{
+	struct chatter *w;
+	char key[64];
+
+	SLIST_FOREACH(w, &chatters_list, list) {
+		chatter_winpos_key(w, key, sizeof(key));
+		winpos_remember(key, w->win);
+	}
+}
+
 void
 handle_exit(void)
 {
@@ -558,15 +572,7 @@ handle_exit(void)
 	done = true;
 
 	macentropy_save_seed();      /* MacIRC: keep randomness for next time */
-	{
-		/* MacIRC: remember where the chat windows are */
-		struct chatter *w;
-		char key[64];
-		SLIST_FOREACH(w, &chatters_list, list) {
-			chatter_winpos_key(w, key, sizeof(key));
-			winpos_remember(key, w->win);
-		}
-	}
+	remember_windows();
 	focusables_quit();
 	winpos_save();
 	

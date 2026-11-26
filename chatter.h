@@ -146,6 +146,8 @@ void chatter_rebuild_window_menu(void);
 
 /* MacIRC (main.c): saves what's kept between launches, then quits */
 void macirc_quit(void);
+/* MacIRC: notes where the chat windows are (before quitting) */
+void remember_windows(void);
 void chatter_winpos_key(struct chatter *chatter, char *out, size_t len);
 struct chatter * chatter_for_window_item(short item);
 struct chatter_tab * chatter_find_tab(struct chatter *chatter,

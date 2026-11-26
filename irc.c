@@ -1858,6 +1858,7 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 			irc_quit_with_message(conn, str);
 			conn->state = IRC_STATE_DEAD;
 		}
+		remember_windows();
 		if (focusables_quit())
 			macirc_quit();
 		return;

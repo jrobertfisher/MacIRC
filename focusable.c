@@ -190,6 +190,16 @@ focusables_quit(void)
 		memcpy(tfocusables, focusables, sizeof(Ptr) * tnfocusables);
 	
 		for (n = 0; n < tnfocusables; n++) {
+			short m;
+			bool still = false;
+
+			/* MacIRC: closing a server window closes its channel
+			   windows too, so skip any that are gone */
+			for (m = 0; m < nfocusables; m++)
+				if (focusables[m] == tfocusables[n])
+					still = true;
+			if (!still)
+				continue;
 			if (tfocusables[n] && tfocusables[n]->quit &&
 			  !tfocusables[n]->quit(tfocusables[n])) {
 				quit = false;
