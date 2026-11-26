@@ -1008,6 +1008,16 @@ irc_register(struct irc_connection *conn)
 			  "CAP LS 302\r\n");
 			irc_send(conn, conn->line, len);
 			conn->sasl_state = SASL_CAP_LS;
+			/* the account's name as the nick here: on most networks
+			   it's the account's own nick */
+			if (strcasecmp(conn->nick, sasl->account) != 0) {
+				char *nick = xstrdup(sasl->account);
+				if (nick) {
+					xfree(&conn->nick);
+					conn->nick = nick;
+					chatter_update_titlebar(conn->chatter);
+				}
+			}
 		}
 	}
 

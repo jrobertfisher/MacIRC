@@ -30,7 +30,8 @@ FEATURES
   shows the server's certificate and asks whether to trust it; after that
   it connects quietly unless the certificate changes.
 - Account login (SASL) as Mac#IRC connects: set the Account and Password
-  in the server's entry in Settings > Servers.
+  in the server's entry in Settings > Servers. The account's name is then
+  your nick on that server.
 - Reconnects by itself if a connection drops, and rejoins its channels.
 - Nick colors, mIRC colors and formatting, and #channel names you can
   click to join.

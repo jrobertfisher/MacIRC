@@ -205,7 +205,7 @@ server_items.append(('SASL_HEAD', 'StaticText', (220, 16, 236, SW - 16),
 sfield('ACCOUNT', 242, 'Account:')
 sfield('ACCOUNT_PW', 266, 'Password:')
 server_items.append(('SASL_NOTE', 'StaticText', (290, 136, 306, SW - 16),
-                     'Logs in as Mac#IRC connects'))
+                     'Also your nick on this server'))
 
 # --- File > Connect (DLOG 142)
 CW, CH = 360, 120

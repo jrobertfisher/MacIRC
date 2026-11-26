@@ -156,7 +156,7 @@ resource 'DITL' (141, "SERVER_DITL") { {
     { 242, 136, 258, 364 }, EditText { enabled, "" };
     { 266, 16, 282, 130 }, StaticText { disabled, "Password:" };
     { 266, 136, 282, 364 }, EditText { enabled, "" };
-    { 290, 136, 306, 364 }, StaticText { disabled, "Logs in as Mac#IRC connects" }
+    { 290, 136, 306, 364 }, StaticText { disabled, "Also your nick on this server" }
 } };
 
 resource 'DLOG' (142, "CONNECT2_DLOG") {
