@@ -271,7 +271,7 @@ static OSErr seed_spec(FSSpec *spec, Boolean create)
     OSErr err = FindFolder(kOnSystemDisk, kPreferencesFolderType, create, &vRefNum, &dirID);
     if (err)
         return err;
-    return FSMakeFSSpec(vRefNum, dirID, "\pMacIRC Random Seed", spec);
+    return FSMakeFSSpec(vRefNum, dirID, "\pMac#IRC Random Seed", spec);
 }
 
 /* Reads the seed file and uses it up: the full-strength flag is cleared
@@ -395,7 +395,7 @@ static long gather_human(long need)
     SetPort(w);
     TextFont(systemFont);
     MoveTo(20, 26);
-    DrawString("\pMacIRC needs some randomness to keep connections secure.");
+    DrawString("\pMac#IRC needs some randomness to keep connections secure.");
     MoveTo(20, 46);
     DrawString("\pPlease move the mouse around and type a few keys.");
     MoveTo(20, 66);

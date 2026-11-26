@@ -13,7 +13,7 @@
 
 #define MAX_POS		48
 #define POS_MAGIC	'MIwp'
-#define POS_FILE	"\pMacIRC Window Positions"
+#define POS_FILE	"\pMac#IRC Window Positions"
 
 struct pos {
 	char key[40];

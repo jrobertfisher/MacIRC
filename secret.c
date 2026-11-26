@@ -3,7 +3,7 @@
  * operator logins), so none is in the Preferences file itself:
  *
  *  - in the Mac OS Keychain, where there is one (Mac OS 8.6 and later), as
- *    generic passwords ("MacIRC server password" for a host, "MacIRC
+ *    generic passwords ("Mac#IRC server password" for a host, "MacIRC
  *    operator password" for name@host), behind the keychain's own password;
  *  - otherwise in "MacIRC Passwords", encrypted with AES-256-GCM under a
  *    random key in "MacIRC Key" (both in the Preferences folder). Someone
@@ -36,8 +36,8 @@ pascal OSStatus KCFINDGENERICPASSWORD(StringPtr service, StringPtr account,
 pascal OSStatus KCDELETEITEM(void *item);
 pascal OSStatus KCRELEASEITEM(void **item);
 
-#define KEY_FILE	"\pMacIRC Key"
-#define STORE_FILE	"\pMacIRC Passwords"
+#define KEY_FILE	"\pMac#IRC Key"
+#define STORE_FILE	"\pMac#IRC Passwords"
 #define STORE_MAGIC	'MIpw'
 #define MAX_RECORDS	32
 #define MAX_PW		32
@@ -171,8 +171,8 @@ keychain_names(char kind, const char *host, const char *account,
 {
 	char a[128];
 
-	pstr_from(service, kind == SECRET_SERVER ? "MacIRC server password" :
-	  "MacIRC operator password");
+	pstr_from(service, kind == SECRET_SERVER ? "Mac#IRC server password" :
+	  "Mac#IRC operator password");
 	if (account && account[0])
 		snprintf(a, sizeof(a), "%s@%s", account, host);
 	else

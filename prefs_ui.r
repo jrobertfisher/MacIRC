@@ -38,7 +38,7 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 284, 180, 300, 476 }, EditText { enabled, "" };
     { 310, 24, 326, 174 }, StaticText { disabled, "Finger reply:" };
     { 310, 180, 326, 476 }, EditText { enabled, "" };
-    { 332, 180, 348, 476 }, StaticText { disabled, "Blank quit message: \"MacIRC 1.0 on a\" Mac" };
+    { 332, 180, 348, 476 }, StaticText { disabled, "Blank quit message: \"Mac#IRC 1.0 on a\" Mac" };
     { 46, 20, 62, 476 }, StaticText { disabled, "Windows" };
     { 66, 32, 84, 250 }, CheckBox { enabled, "Open channels in tabs" };
     { 84, 32, 102, 250 }, CheckBox { enabled, "Show the Users window" };
@@ -62,7 +62,7 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 308, 20, 324, 476 }, StaticText { disabled, "Quitting" };
     { 330, 32, 348, 476 }, CheckBox { enabled, "Ask for a farewell message when I quit" };
     { 48, 20, 66, 476 }, CheckBox { enabled, "Play sounds" };
-    { 68, 38, 84, 476 }, StaticText { disabled, "Choosing a sound plays it. Your own sounds can go in \"MacIRC Sounds\"." };
+    { 68, 38, 84, 476 }, StaticText { disabled, "Choosing a sound plays it. Your own sounds can go in the \"Sounds\" folder next to Mac#IRC." };
     { 93, 32, 111, 210 }, CheckBox { enabled, "Private message" };
     { 92, 216, 112, 420 }, UserItem { enabled };
     { 119, 32, 137, 210 }, CheckBox { enabled, "Your nick mentioned" };
@@ -82,7 +82,7 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 48, 20, 66, 476 }, CheckBox { enabled, "Passive DCC (recommended)" };
     { 68, 38, 116, 476 }, StaticText { disabled, "Behind a home router, people can't connect to your Mac. With passive DCC, your Mac connects to them instead. Turn off only if your router forwards a port to this Mac." };
     { 124, 20, 142, 476 }, CheckBox { enabled, "Accept files without asking" };
-    { 148, 38, 180, 476 }, StaticText { disabled, "Files are saved in the \"MacIRC Downloads\" folder, next to MacIRC. MacBinary files are unpacked." };
+    { 148, 38, 180, 476 }, StaticText { disabled, "Files are saved in the \"Mac#IRC Downloads\" folder, next to Mac#IRC. MacBinary files are unpacked." };
     { 46, 20, 62, 476 }, StaticText { disabled, "Answer these requests from other people:" };
     { 66, 32, 84, 476 }, CheckBox { enabled, "VERSION: which IRC program and Mac I use" };
     { 84, 32, 102, 476 }, CheckBox { enabled, "PING: lets people time the connection to me" };
@@ -91,7 +91,7 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 138, 32, 156, 476 }, CheckBox { enabled, "CLIENTINFO: which requests I answer" };
     { 168, 24, 184, 174 }, StaticText { disabled, "Version reply:" };
     { 168, 180, 184, 476 }, EditText { enabled, "" };
-    { 190, 180, 206, 476 }, StaticText { disabled, "Blank: \"MacIRC 1.0 on a\" Mac" };
+    { 190, 180, 206, 476 }, StaticText { disabled, "Blank: \"Mac#IRC 1.0 on a\" Mac" };
     { 218, 20, 236, 476 }, CheckBox { enabled, "Ignore floods (more than 4 requests in 10 seconds)" };
     { 46, 20, 62, 476 }, StaticText { disabled, "Function keys: text to send, or commands" };
     { 68, 24, 84, 54 }, StaticText { disabled, "F1:" };

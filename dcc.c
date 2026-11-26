@@ -300,11 +300,11 @@ downloads_folder(short *vref, long *dirid)
 	if (GetProcessInformation(&psn, &info) != noErr)
 		return false;
 	memset(&pb, 0, sizeof(pb));
-	pb.dirInfo.ioNamePtr = (StringPtr)"\pMacIRC Downloads";
+	pb.dirInfo.ioNamePtr = (StringPtr)"\pMac#IRC Downloads";
 	pb.dirInfo.ioVRefNum = app.vRefNum;
 	pb.dirInfo.ioDrDirID = app.parID;
 	if (PBGetCatInfoSync(&pb) != noErr) {
-		if (DirCreate(app.vRefNum, app.parID, "\pMacIRC Downloads",
+		if (DirCreate(app.vRefNum, app.parID, "\pMac#IRC Downloads",
 		  &newdir) != noErr)
 			return false;
 		*vref = app.vRefNum;
@@ -656,7 +656,7 @@ connected(struct dcc *d)
 	d->started = TickCount();
 	if (d->type == T_GET) {
 		if (!downloads_folder(&vref, &dirid)) {
-			finish(d, S_FAILED, "Can't make the MacIRC Downloads folder");
+			finish(d, S_FAILED, "Can't make the Mac#IRC Downloads folder");
 			return;
 		}
 		unique_spec(vref, dirid, d->name, &d->spec);
@@ -943,7 +943,7 @@ dcc_ctcp(struct irc_connection *conn, const char *nick, char *body)
 	send = strncasecmp(p, "SEND ", 5) == 0;
 	if (!send && strncasecmp(p, "CHAT ", 5) != 0) {
 		chatter_printf(conn->chatter, conn, NULL,
-		  "$B***$0 %s asked for DCC %s (MacIRC does SEND and CHAT)",
+		  "$B***$0 %s asked for DCC %s (Mac#IRC does SEND and CHAT)",
 		  nick, p);
 		return true;
 	}

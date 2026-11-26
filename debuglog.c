@@ -5,7 +5,7 @@
 
 void dlog(const char *fmt, ...)
 {
-	FILE *f = fopen("MacIRC Debug Log", "a");
+	FILE *f = fopen("Mac#IRC Debug Log", "a");
 	va_list ap;
 	if (!f) return;
 	fprintf(f, "%lu ", (unsigned long)TickCount());

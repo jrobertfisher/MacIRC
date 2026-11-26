@@ -89,7 +89,7 @@ struct irc_connections_head irc_connections_list =
 /* ------------------------------------------------------------------ */
 
 #define IRC_TLS_PORT		6697
-#define KNOWN_SERVERS_FILE	"\pMacIRC Known Servers"
+#define KNOWN_SERVERS_FILE	"\pMac#IRC Known Servers"
 
 /* tls.c's send function: MacTCP, synchronously (TLS records are small) */
 static int

@@ -73,7 +73,7 @@ field('QUIT_MSG', t, TOP + 218, 'Quit message:')
 field('AWAY_MSG', t, TOP + 244, 'Away message:')
 field('FINGER', t, TOP + 270, 'Finger reply:')
 add('MSG_NOTE', t, 'StaticText', (TOP + 292, 180, TOP + 308, W - 24),
-    'Blank quit message: "MacIRC 1.0 on a" Mac')
+    'Blank quit message: "Mac#IRC 1.0 on a" Mac')
 
 # --- Interface
 t = 'Interface'
@@ -107,7 +107,7 @@ add('ASK_QUIT', t, 'CheckBox', (TOP + 290, 32, TOP + 308, W - 24),
 t = 'Sounds'
 add('SOUNDS', t, 'CheckBox', (TOP + 8, 20, TOP + 26, W - 24), 'Play sounds')
 add('SND_NOTE', t, 'StaticText', (TOP + 28, 38, TOP + 44, W - 24),
-    'Choosing a sound plays it. Your own sounds can go in "MacIRC Sounds".')
+    'Choosing a sound plays it. Your own sounds can go in the "Sounds" folder next to Mac#IRC.')
 for i, ev in enumerate(SOUND_EVENTS):
     y = TOP + 52 + i * 26
     add('SND_ON_%d' % i, t, 'CheckBox', (y + 1, 32, y + 19, 210), ev)
@@ -124,7 +124,7 @@ add('DCC_PASSIVE_NOTE', t, 'StaticText', (TOP + 28, 38, TOP + 76, W - 24),
 add('DCC_AUTO', t, 'CheckBox', (TOP + 84, 20, TOP + 102, W - 24),
     'Accept files without asking')
 add('DCC_FOLDER_NOTE', t, 'StaticText', (TOP + 108, 38, TOP + 140, W - 24),
-    'Files are saved in the "MacIRC Downloads" folder, next to MacIRC. '
+    'Files are saved in the "Mac#IRC Downloads" folder, next to Mac#IRC. '
     'MacBinary files are unpacked.')
 
 # --- CTCP
@@ -139,7 +139,7 @@ for i, (n, label) in enumerate((
     add(n, t, 'CheckBox', (TOP + 26 + i * 18, 32, TOP + 44 + i * 18, W - 24), label)
 field('VERSION_REPLY', t, TOP + 128, 'Version reply:')
 add('VERSION_NOTE', t, 'StaticText', (TOP + 150, 180, TOP + 166, W - 24),
-    'Blank: "MacIRC 1.0 on a" Mac')
+    'Blank: "Mac#IRC 1.0 on a" Mac')
 add('CTCP_FLOOD', t, 'CheckBox', (TOP + 178, 20, TOP + 196, W - 24),
     'Ignore floods (more than 4 requests in 10 seconds)')
 

@@ -16,7 +16,7 @@
 resource 'MENU' (128) {
     128, textMenuProc, 0x7FFFFFFD, enabled, apple,
     {
-        "About MacIRC...", noIcon, noKey, noMark, plain;
+        "About Mac#IRC...", noIcon, noKey, noMark, plain;
         "-", noIcon, noKey, noMark, plain
     }
 };
@@ -94,11 +94,11 @@ resource 'DITL' (128) { {
 /* About MacIRC, laid out like MacShell's: a click or a key closes it */
 resource 'DLOG' (130, "ABOUT") {
     { 0, 0, 156, 560 }, movableDBoxProc, invisible, noGoAway, 0, 130,
-    "About MacIRC", alertPositionMainScreen
+    "About Mac#IRC", alertPositionMainScreen
 };
 resource 'DITL' (130, "ABOUT_DITL") { {
     { 14, 10, 142, 138 },   Picture { disabled, 128 };
-    { 14, 156, 32, 550 },   StaticText { disabled, "MacIRC v" MACIRC_VERSION };
+    { 14, 156, 32, 550 },   StaticText { disabled, "Mac#IRC v" MACIRC_VERSION };
     { 34, 156, 52, 550 },   StaticText { disabled, "IRC client for MacOS 7+" };
     { 54, 156, 72, 550 },   StaticText { disabled, "https://www.github.com/jrobertfisher/MacIRC" }
 } };
@@ -110,7 +110,7 @@ resource 'DITL' (130, "ABOUT_DITL") { {
 /* asks for a line of text (util.c ask_text); the prompt is ^0 */
 resource 'DLOG' (143, "ASK") {
     { 100, 100, 214, 440 }, movableDBoxProc, invisible, noGoAway, 0, 143,
-    "MacIRC", alertPositionMainScreen
+    "Mac#IRC", alertPositionMainScreen
 };
 resource 'DITL' (143, "ASK_DITL") { {
     { 82, 256, 102, 324 }, Button { enabled, "OK" };
@@ -219,7 +219,7 @@ resource 'BNDL' (128) {
     'MIRC', 0, { 'ICN#', { 0, 128 }; 'FREF', { 0, 128 } }
 };
 resource 'FREF' (128) { 'APPL', 0, "" };
-data 'MIRC' (0, "Owner resource") { $"0A" "MacIRC 1.0" };
+data 'MIRC' (0, "Owner resource") { $"0B" "Mac#IRC 1.0" };
 
 resource 'SIZE' (-1) {
     reserved, acceptSuspendResumeEvents, reserved, canBackground,

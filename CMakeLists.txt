@@ -30,6 +30,10 @@ add_application(MacIRC
 )
 # macirc.r includes these, which Retro68 doesn't know: rebuild the
 # resources when they change too
+# the application is called "Mac#IRC" on the Mac (a CMake target can't be)
+add_custom_command(TARGET MacIRC_APPL POST_BUILD
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/mb_rename.py
+        ${CMAKE_CURRENT_BINARY_DIR}/MacIRC.bin "Mac#IRC")
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/macirc.r.rsrc.bin APPEND
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/prefs_ui.r ${CMAKE_CURRENT_SOURCE_DIR}/icons.r)
 # THINK C included the whole Toolbox in every file; macheaders.h does the

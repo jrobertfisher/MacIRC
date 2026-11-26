@@ -23,7 +23,7 @@
 #include "irc.h"
 #include "util.h"
 
-#define PROGRAM_NAME			"MacIRC"
+#define PROGRAM_NAME			"Mac#IRC"
 #define HOMEPAGE				"https://www.github.com/jrobertfisher/MacIRC"
 
 #define CHATTER_FONT			geneva
