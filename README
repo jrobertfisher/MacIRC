@@ -1,55 +1,91 @@
-Wallops: a simple IRC client for Macintosh
-Written by joshua stein <jcs@jcs.org> - http://jcs.org/wallops
+Mac#IRC: an IRC client for the classic Macintosh, with secure connections
+https://www.github.com/jrobertfisher/MacIRC
 
-Wallops is free software; see the LICENSE file for copyright/licensing
+Mac#IRC works much like the IRC clients of the 1990s Mac (one window per
+channel, a user list with buttons, an input line along the bottom), and
+connects to today's networks: secure connections (TLS) on port 6697, UTF-8
+text, account login (SASL) and the newer server features.
 
-See http://jcs.org/wallops for more information and vesion history
+It is based on Wallops by joshua stein (https://jcs.org/wallops).
+Mac#IRC is free software; see the LICENSE file.
 
-- Requires MacTCP and at least System 6.
-- Supports multiple windows and tabs, each window maintaining its own
-	connection and each channel in a separate tab.  Query tabs can be opened
-	by double-clicking a user in a channel user list or with "/query <user>" to
-	make it easier to message that user.
-- When windows are closed, they are hidden and continue to work in the
-	background. When your nick is mentioned in a channel, a Notification
-	Manager alert is generated to blink the Apple menu icon in the screen
-	corner.  Clicking it and bringing up Wallops from the MultiFinder menu
-	will show the window and cancel the alert.
-- Supports selective ignoring of certain channel events such as joins,
-	parts/quits, and nick changes.
-- Supports tab completion of nicks at the beginning of messages to a channel
-- Converts UTF-8 characters to MacRoman (where possible) in any text
-	displayed 
-- Command+Number switches to that number tab in the current window, and
-	Command+, and Command+. switch to the previous and next tabs,
-	respectively.
-- When an existing configuration file is found, Wallops will auto-connect at
-  startup unless the Command key is held.
-- Implements the following commands, though any unsupported commands
-	can be sent to the server with "/quote <raw command>":
 
-		/clear - clear a window's history
-		/close - part a channel and close its tab, or close a query tab
-		/connect - connect to the given server
-		/deop - remove operator privileges from given users
-		/devoice - remove voice privileges from given users
-		/disconnect - disconnect from the server (aliased to /disco and /discon)
-		/join - join a channel and create a new tab for it
-		/me - send an action
-		/mode - change mode on a channel
-		/monitor - send raw monitor commands to server
-		/msg - send a private message to a user
-		/nick - change your nick name
-		/op - grant operator privileges to given users
-		/part - part a channel and close its tab
-		/query - open a new query tab with a user
-		/quit - disconnect and quit the program
-		/quote - send a raw string to the server
-		/reconnect - reconnect to the current server (aliased to /recon)
-		/say - send a message to the channel or query that starts with /
-		/server - switch to the given server
-		/topic - show the current channel topic or set a new one
-		/umode - change user mode
-		/voice - grant voice privileges to given users
-		/who - list the users in a channel
-		/whois - perform a whois on a user
+REQUIREMENTS
+
+- System 7 or later, with MacTCP or Open Transport. Server names are
+  looked up with Open Transport; with MacTCP alone, connect by IP address.
+- Secure connections need a 68020 or later (a 68030 or faster is best).
+  Plain connections work on any Mac.
+- Color windows where Color QuickDraw is present.
+- Passwords are kept in the Keychain on Mac OS 9 (and 8.6), or otherwise
+  in an encrypted file in the Preferences folder (on a 68000 they are only
+  disguised in the settings file).
+
+
+FEATURES
+
+- Several servers at once, each in its own window, with a tab for each
+  channel and private conversation. Window > Connections lists them all.
+- Secure connections (TLS 1.2). The first time Mac#IRC meets a server it
+  shows the server's certificate and asks whether to trust it; after that
+  it connects quietly unless the certificate changes.
+- Account login (SASL) as Mac#IRC connects: set the Account and Password
+  in the server's entry in Settings > Servers.
+- Reconnects by itself if a connection drops, and rejoins its channels.
+- Nick colors, mIRC colors and formatting, and #channel names you can
+  click to join.
+- Highlight words, an ignore list and a notify list (Settings > Lists, or
+  /ignore and /notify).
+- Function keys (or Command-1 to Command-0) for commands you use often,
+  with $nick and $chan filled in (Settings > Keys).
+- Sounds for events, from the Sounds folder next to the application.
+- DCC file transfers and chat; received files go in the Downloads folder.
+- The Admin menu: Channel Admin (topic, modes, bans, exceptions and
+  invites) and Server Operator (operator login, kill, K-lines and G-lines,
+  wallops, rehash).
+- Windows snap to each other and to the screen edges as they're dragged
+  (hold Option to place one freely), and remember where they were.
+
+
+COMMANDS
+
+Type /help for the list. Any other command can be sent to the server with
+"/quote <raw command>".
+
+  /join /part /cycle /msg /query /notice /me /nick /away /back /list
+  /names /topic /invite /kick /ban /unban /kb /op /deop /voice /devoice
+  /mode /umode /who /whois /whowas /ctcp /ping /version /time /motd
+  /lusers /info /admin /links /ison /userhost /oper /knock /stats
+  /monitor /quote /kill /kline /unkline /gline /ungline /wallops /rehash
+  /ignore /unignore /notify /unnotify /clear /close /connect /server
+  /reconnect /disconnect /quit
+
+
+FILES
+
+In the Preferences folder:
+
+  Mac#IRC Preferences   the settings
+  Mac#IRC Lists         the ignore, highlight and notify lists (text)
+  Mac#IRC Passwords     saved passwords, encrypted, when not in the Keychain
+  Mac#IRC Key           the key for that file
+
+Next to the application: the Sounds and Downloads folders.
+
+
+BUILDING
+
+Mac#IRC builds with Retro68 (https://github.com/autc04/Retro68) and CMake:
+
+  git clone --recursive https://www.github.com/jrobertfisher/MacIRC
+  cd MacIRC
+  mkdir build && cd build
+  cmake .. -DCMAKE_TOOLCHAIN_FILE=<Retro68-build>/toolchain/m68k-apple-macos/cmake/retro68.toolchain.cmake
+  make
+
+This makes MacIRC.bin, the application "Mac#IRC" in MacBinary form.
+"cmake .. -DMACIRC_DEBUG=ON" makes a build that writes debug.log next to
+the application, for finding problems.
+
+MacTCP.h comes from Apple's Universal Interfaces as installed with
+Retro68; it is not part of this repository.
