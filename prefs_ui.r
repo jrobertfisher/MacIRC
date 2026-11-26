@@ -18,6 +18,7 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 274, 32, 292, 476 }, CheckBox { enabled, "Invisible (+i): not listed to people outside my channels" };
     { 292, 32, 310, 476 }, CheckBox { enabled, "Receive WALLOPS (+w): messages to all operators" };
     { 310, 32, 328, 476 }, CheckBox { enabled, "Receive server notices (+s)" };
+    { 338, 20, 356, 476 }, CheckBox { enabled, "Keep saved passwords in the Keychain" };
     { 46, 20, 62, 476 }, StaticText { disabled, "Identity" };
     { 68, 24, 84, 174 }, StaticText { disabled, "Nickname:" };
     { 68, 180, 84, 476 }, EditText { enabled, "" };

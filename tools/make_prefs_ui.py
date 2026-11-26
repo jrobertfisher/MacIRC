@@ -53,6 +53,8 @@ add('MODE_W', t, 'CheckBox', (TOP + 252, 32, TOP + 270, W - 24),
     'Receive WALLOPS (+w): messages to all operators')
 add('MODE_S', t, 'CheckBox', (TOP + 270, 32, TOP + 288, W - 24),
     'Receive server notices (+s)')
+add('USE_KEYCHAIN', t, 'CheckBox', (TOP + 298, 20, TOP + 316, W - 24),
+    'Keep saved passwords in the Keychain')
 
 # --- User (fields 26 apart, so their frames don't touch; notes 6 below)
 t = 'User'

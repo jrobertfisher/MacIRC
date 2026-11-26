@@ -21,10 +21,14 @@
 /* can passwords be encrypted here (a 68020 or later)? */
 bool secret_can_encrypt(void);
 
-/* keeps pw for a login; returns where (SECRET_IN_...), or 0 if it
-   couldn't, and the caller keeps it scrambled instead */
+/* is there a Keychain to use? */
+bool secret_keychain_available(void);
+
+/* keeps pw for a login, in the Keychain if use_keychain (and there is
+   one), else in the encrypted file; returns where (SECRET_IN_...), or 0
+   if it couldn't, and the caller keeps it scrambled instead */
 char secret_put(char kind, const char *host, const char *account,
-  const char *pw);
+  const char *pw, bool use_keychain);
 
 /* gets a login's password from where it is; false if it can't (a
    cancelled keychain dialog, say) */

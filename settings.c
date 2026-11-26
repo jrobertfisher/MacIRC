@@ -198,7 +198,7 @@ pw_load(char *field, size_t size, char kind, const char *host,
    file, with just where in the field (or scrambled, on a 68000) */
 static void
 pw_save(char *field, size_t size, char kind, const char *host,
-  const char *account)
+  const char *account, bool use_keychain)
 {
 	char where;
 
@@ -209,7 +209,8 @@ pw_save(char *field, size_t size, char kind, const char *host,
 			secret_delete(kind, host, account);
 		return;
 	}
-	if (host[0] && (where = secret_put(kind, host, account, field))) {
+	if (host[0] && (where = secret_put(kind, host, account, field,
+	  use_keychain))) {
 		memset(field, 0, size);
 		field[0] = where;
 		return;
@@ -322,11 +323,11 @@ settings_save(struct settings *tsettings)
 		for (i = 0; i < MAX_SERVERS; i++)
 			pw_save(out.servers[i].password,
 			  sizeof(out.servers[i].password), SECRET_SERVER,
-			  out.servers[i].host, NULL);
+			  out.servers[i].host, NULL, !out.no_keychain);
 		for (i = 0; i < MAX_OPERS; i++)
 			pw_save(out.opers[i].password,
 			  sizeof(out.opers[i].password), SECRET_OPER,
-			  out.opers[i].host, out.opers[i].name);
+			  out.opers[i].host, out.opers[i].name, !out.no_keychain);
 		FSWrite(pb.ioParam.ioRefNum, &len, &out);
 		memset(&out, 0, sizeof(out));
 	}

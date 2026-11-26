@@ -452,18 +452,28 @@ file_delete(char kind, const char *host, const char *account)
 
 /* --- the interface ----------------------------------------------------- */
 
+bool
+secret_keychain_available(void)
+{
+	return secret_can_encrypt() && keychain_available();
+}
+
 char
 secret_put(char kind, const char *host, const char *account,
-  const char *pw)
+  const char *pw, bool use_keychain)
 {
 	if (!secret_can_encrypt())
 		return 0;
-	if (keychain_available() && keychain_put(kind, host, account, pw)) {
+	if (use_keychain && keychain_available() &&
+	  keychain_put(kind, host, account, pw)) {
 		file_delete(kind, host, account);	/* moved to the Keychain */
 		return SECRET_IN_KEYCHAIN;
 	}
-	if (file_put(kind, host, account, pw))
+	if (file_put(kind, host, account, pw)) {
+		if (keychain_available())
+			keychain_delete(kind, host, account);	/* moved out */
 		return SECRET_IN_FILE;
+	}
 	return 0;
 }
 

@@ -14,6 +14,7 @@
 #include <ColorPicker.h>
 #include <Sound.h>
 #include "settings.h"
+#include "secret.h"
 #include "prefs_ui.h"
 #include "util.h"
 #include "sounds.h"
@@ -568,6 +569,10 @@ fill_items(void)
 	set_check(d, PI_MODE_I, t->mode_invisible);
 	set_check(d, PI_MODE_W, t->mode_wallops);
 	set_check(d, PI_MODE_S, t->mode_snotice);
+	set_check(d, PI_USE_KEYCHAIN, !t->no_keychain &&
+	  secret_keychain_available());
+	if (!secret_keychain_available())
+		HiliteControl((ControlHandle)item_handle(d, PI_USE_KEYCHAIN), 255);
 
 	set_text(d, PI_NICK, t->nick);
 	set_text(d, PI_ALTNICK, t->alt_nick);
@@ -614,6 +619,8 @@ read_items(void)
 	t->mode_invisible = get_check(d, PI_MODE_I);
 	t->mode_wallops = get_check(d, PI_MODE_W);
 	t->mode_snotice = get_check(d, PI_MODE_S);
+	if (secret_keychain_available())
+		t->no_keychain = !get_check(d, PI_USE_KEYCHAIN);
 
 	get_text(d, PI_NICK, t->nick, sizeof(t->nick));
 	get_text(d, PI_ALTNICK, t->alt_nick, sizeof(t->alt_nick));
