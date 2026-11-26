@@ -12,6 +12,7 @@
 /* which login a password is for */
 #define SECRET_SERVER		'S'	/* a server's password (host) */
 #define SECRET_OPER		'O'	/* an operator login (name@host) */
+#define SECRET_SASL		'A'	/* an account login (account@host) */
 
 /* where it is: the first byte of the password's field in the
    Preferences file (1 is the older scrambled form, in the field) */

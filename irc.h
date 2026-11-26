@@ -108,6 +108,14 @@ struct irc_connection {
 	short ison_pending;		/* our ISONs out: their replies are ours */
 	unsigned long ison_next;	/* ticks: when to ask again */
 	char notify_online[LISTS_LEN];	/* who's on, as last seen */
+	/* MacIRC: logging in to an account as we connect (SASL) */
+	short sasl_state;		/* SASL_ below */
+#define SASL_NONE	0
+#define SASL_CAP_LS	1		/* asked what the server can do */
+#define SASL_CAP_REQ	2		/* asked for sasl */
+#define SASL_AUTH	3		/* logging in */
+#define SASL_DONE	4
+	bool sasl_offered;		/* "sasl" was in the CAP LS reply */
 	/* MacIRC: reconnecting after a drop */
 	bool user_quit;			/* disconnected on purpose */
 	short reconnects;		/* tries since the last success */

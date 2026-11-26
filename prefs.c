@@ -472,6 +472,47 @@ static char ps_ignore[LISTS_LEN], ps_highlight[LISTS_LEN],
 /* --- the server editor -------------------------------------------------- */
 
 static char srv_password[32];
+static char srv_account_pw[64];
+
+/* both password fields masked: the filter follows the one being typed in */
+static pascal Boolean
+server_filter(DialogPtr d, EventRecord *e, short *hit)
+{
+	short field = ((DialogPeek)d)->editField + 1;
+
+	if (field == SI_ACCOUNT_PW)
+		PasswordDialogFieldFilterSwitch(SI_ACCOUNT_PW, srv_account_pw,
+		  sizeof(srv_account_pw));
+	else
+		PasswordDialogFieldFilterSwitch(SI_PASSWORD, srv_password,
+		  sizeof(srv_password));
+	return PasswordDialogFieldFilter(d, e, hit);
+}
+
+/* the SASL login kept for host in the settings being edited */
+static struct sasl_entry *
+edit_sasl(const char *host)
+{
+	short i;
+
+	for (i = 0; i < MAX_SERVERS; i++)
+		if (ps.t.sasl[i].host[0] && strcasecmp(ps.t.sasl[i].host,
+		  host) == 0)
+			return &ps.t.sasl[i];
+	return NULL;
+}
+
+static void
+masked_text(DialogPtr d, short n, const char *pw)
+{
+	Str255 masked;
+	short i;
+
+	masked[0] = strlen(pw);
+	for (i = 1; i <= masked[0]; i++)
+		masked[i] = '\xA5';
+	SetDialogItemText(item_handle(d, n), masked);
+}
 
 /* edits *s in the Server dialog; true if OK was clicked */
 static bool
@@ -480,10 +521,11 @@ server_edit(struct server_entry *s, bool is_new)
 	DialogPtr d;
 	short hit, i;
 	char buf[80];
-	Str255 masked;
 	long port;
 	bool ok = false;
-	ModalFilterUPP filter = NewModalFilterUPP(PasswordDialogFieldFilter);
+	ModalFilterUPP filter = NewModalFilterUPP(server_filter);
+	struct sasl_entry *sasl = s->host[0] ? edit_sasl(s->host) : NULL;
+	char account[32];
 
 	d = GetNewDialog(SERVER_DLOG_ID, NULL, (WindowPtr)-1);
 	if (d == NULL)
@@ -500,10 +542,14 @@ server_edit(struct server_entry *s, bool is_new)
 	PasswordDialogFieldFilterSetup(SI_PASSWORD, srv_password,
 	  sizeof(srv_password));
 	strlcpy(srv_password, settings_pw(s->password), sizeof(srv_password));
-	masked[0] = strlen(srv_password);
-	for (i = 1; i <= masked[0]; i++)
-		masked[i] = '\xA5';
-	SetDialogItemText(item_handle(d, SI_PASSWORD), masked);
+	masked_text(d, SI_PASSWORD, srv_password);
+	/* the account login (SASL) */
+	set_text(d, SI_ACCOUNT, sasl ? sasl->account : "");
+	memset(srv_account_pw, 0, sizeof(srv_account_pw));
+	if (sasl)
+		strlcpy(srv_account_pw, settings_pw(sasl->password),
+		  sizeof(srv_account_pw));
+	masked_text(d, SI_ACCOUNT_PW, srv_account_pw);
 	SelectDialogItemText(d, is_new ? SI_HOST : SI_NAME, 0, 32767);
 	SetDialogDefaultItem(d, SI_OK);
 	SetDialogCancelItem(d, SI_CANCEL);
@@ -554,11 +600,32 @@ server_edit(struct server_entry *s, bool is_new)
 			strlcpy(s->password, srv_password, sizeof(s->password));
 		s->tls = get_check(d, SI_TLS);
 		s->hide_motd = get_check(d, SI_HIDE_MOTD);
+		/* the account login, under the (maybe new) address */
+		get_text(d, SI_ACCOUNT, account, sizeof(account));
+		if (sasl == NULL && account[0]) {
+			for (i = 0; i < MAX_SERVERS && ps.t.sasl[i].host[0]; i++)
+				;
+			if (i < MAX_SERVERS) {
+				sasl = &ps.t.sasl[i];
+				memset(sasl, 0, sizeof(*sasl));
+			}
+		}
+		if (sasl) {
+			strlcpy(sasl->host, s->host, sizeof(sasl->host));
+			strlcpy(sasl->account, account, sizeof(sasl->account));
+			if (srv_account_pw[0] ||
+			  !settings_pw_unavailable(sasl->password))
+				strlcpy(sasl->password, srv_account_pw,
+				  sizeof(sasl->password));
+			if (account[0] == '\0')
+				memset(sasl, 0, sizeof(*sasl));	/* none */
+		}
 		ok = true;
 		break;
 	}
 	PasswordDialogFieldFinish();
 	memset(srv_password, 0, sizeof(srv_password));
+	memset(srv_account_pw, 0, sizeof(srv_account_pw));
 	DisposeDialog(d);
 	DisposeModalFilterUPP(filter);
 	return ok;

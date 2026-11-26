@@ -1906,6 +1906,16 @@ PasswordDialogFieldFilter(DialogPtr dlg, EventRecord *event, short *hit)
 	return ModalDialogFilter(dlg, event, hit);
 }
 
+/* MacIRC: which masked field the filter looks after, without clearing
+   what's been typed (a dialog with two) */
+void
+PasswordDialogFieldFilterSwitch(short ditl_id, char *storage, size_t len)
+{
+	_password_dialog_ditl_id = ditl_id;
+	_password_dialog_storage = storage;
+	_password_dialog_storage_len = len;
+}
+
 void
 PasswordDialogFieldFinish(void)
 {

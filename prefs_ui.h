@@ -157,6 +157,12 @@ static const signed char prefs_item_tab[PI_COUNT + 1] = { -1, -1, -1, -1, 0, 0, 
 #define SI_CHAN_NOTE	14
 #define SI_HIDE_MOTD	15
 #define SI_TLS_NOTE	16
+#define SI_SASL_HEAD	17
+#define SI_ACCOUNT_LABEL	18
+#define SI_ACCOUNT	19
+#define SI_ACCOUNT_PW_LABEL	20
+#define SI_ACCOUNT_PW	21
+#define SI_SASL_NOTE	22
 
 #define CI_OK	1
 #define CI_CANCEL	2

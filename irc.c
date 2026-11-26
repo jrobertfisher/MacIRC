@@ -84,6 +84,9 @@ static char *irc_reply_dest(struct irc_connection *conn, const char *nick);
 static void irc_parse_isupport(struct irc_connection *conn,
   struct irc_msg *msg);
 static void irc_send_queued(struct irc_connection *conn);
+static void irc_sasl_cap(struct irc_connection *conn, struct irc_msg *msg);
+static void irc_sasl_send_login(struct irc_connection *conn);
+static void irc_sasl_end(struct irc_connection *conn, const char *failed);
 static void irc_schedule_reconnect(struct irc_connection *conn);
 static void irc_notify_start(struct irc_connection *conn);
 static void irc_notify_poll(struct irc_connection *conn);
@@ -980,6 +983,20 @@ irc_register(struct irc_connection *conn)
 	if (conn->state == IRC_STATE_CONNECTED)
 		return;
 		
+	/* MacIRC: an account login (SASL) first, if there's one for this
+	   server: the server waits for CAP END before finishing */
+	{
+		struct sasl_entry *sasl = settings_find_sasl(conn->hostname);
+		conn->sasl_state = SASL_NONE;
+		conn->sasl_offered = false;
+		if (sasl && settings_pw(sasl->password)[0]) {
+			len = snprintf(conn->line, sizeof(conn->line),
+			  "CAP LS 302\r\n");
+			irc_send(conn, conn->line, len);
+			conn->sasl_state = SASL_CAP_LS;
+		}
+	}
+
 	if (conn->password && conn->password[0]) {
 		len = snprintf(conn->line, sizeof(conn->line),
 		  "PASS %s\r\n", conn->password);
@@ -1208,6 +1225,17 @@ irc_process_server(struct irc_connection *conn)
 					  "$m<$k%s$c>$/ %s",
 					  user->nick, msg.msg);
 			}
+			return true;
+		}
+		/* MacIRC: an account login (SASL) */
+		if (strcmp(msg.cmd, "CAP") == 0) {
+			irc_sasl_cap(conn, &msg);
+			return true;
+		}
+		if (strcmp(msg.cmd, "AUTHENTICATE") == 0) {
+			if (conn->sasl_state == SASL_AUTH &&
+			  strcmp(msg.arg[0], "+") == 0)
+				irc_sasl_send_login(conn);
 			return true;
 		}
 		if (strcmp(msg.cmd, "PING") == 0) {
@@ -1809,6 +1837,23 @@ irc_process_server(struct irc_connection *conn)
 		  "$B***$0$/ %s",
 		  msg.msg);
 		return true;
+	case 903:
+		/* MacIRC: SASL: logged in */
+		irc_sasl_end(conn, NULL);
+		return true;
+	case 902:
+	case 904:
+	case 905:
+	case 906:
+	case 907:
+	case 908:
+		/* MacIRC: SASL: not logged in (902 nick locked, 904 wrong
+		   account or password, 905 too long, 906 aborted, 907 already,
+		   908 the mechanisms it has) */
+		if (msg.code == 908)
+			return true;
+		irc_sasl_end(conn, msg.msg[0] ? msg.msg : "the server refused it");
+		return true;
 	/* MacIRC: replies Wallops didn't format */
 	case 301:
 		/* away */
@@ -1949,6 +1994,136 @@ irc_channel_arg(struct irc_connection *conn, char **args,
 	if (*args && irc_is_channel(conn, *args))
 		return strsep(args, " ");
 	return channel ? channel->name : NULL;
+}
+
+/* ------------------------------------------------------------------ */
+/* MacIRC: logging in to an account as we connect (SASL PLAIN, over   */
+/* TLS normally): CAP LS, CAP REQ :sasl, AUTHENTICATE PLAIN, the login, */
+/* then CAP END whatever happened                                      */
+/* ------------------------------------------------------------------ */
+
+static const char b64[] =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static size_t
+base64(const unsigned char *in, size_t len, char *out)
+{
+	size_t i, o = 0;
+	unsigned long v;
+
+	for (i = 0; i < len; i += 3) {
+		v = (unsigned long)in[i] << 16;
+		if (i + 1 < len)
+			v |= (unsigned long)in[i + 1] << 8;
+		if (i + 2 < len)
+			v |= in[i + 2];
+		out[o++] = b64[(v >> 18) & 63];
+		out[o++] = b64[(v >> 12) & 63];
+		out[o++] = i + 1 < len ? b64[(v >> 6) & 63] : '=';
+		out[o++] = i + 2 < len ? b64[v & 63] : '=';
+	}
+	out[o] = '\0';
+	return o;
+}
+
+/* ends the login (failed: why, or NULL if it worked) and registration */
+static void
+irc_sasl_end(struct irc_connection *conn, const char *failed)
+{
+	struct sasl_entry *sasl = settings_find_sasl(conn->hostname);
+
+	if (conn->sasl_state == SASL_NONE || conn->sasl_state == SASL_DONE)
+		return;
+	if (failed)
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!*$0 Not logged in to account $B%s$0:$/ %s",
+		  sasl ? sasl->account : "", failed);
+	else
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Logged in to account $B%s$0",
+		  sasl ? sasl->account : "");
+	conn->sasl_state = SASL_DONE;
+	irc_printf(conn, "CAP END\r\n");
+}
+
+static void
+irc_sasl_cap(struct irc_connection *conn, struct irc_msg *msg)
+{
+	const char *sub = msg->arg[1];
+	bool more = strcmp(msg->arg[2], "*") == 0;	/* LS continues */
+	char caps[sizeof(msg->msg)], *p, *t;
+
+	if (conn->sasl_state == SASL_NONE || conn->sasl_state == SASL_DONE)
+		return;
+	strlcpy(caps, msg->msg, sizeof(caps));
+	if (strcmp(sub, "LS") == 0 && conn->sasl_state == SASL_CAP_LS) {
+		for (p = caps; (t = strsep(&p, " ")) != NULL; )
+			if (strcmp(t, "sasl") == 0 || strncmp(t, "sasl=", 5) == 0)
+				conn->sasl_offered = true;
+		if (more)
+			return;
+		if (!conn->sasl_offered) {
+			irc_sasl_end(conn, "this server doesn't offer it");
+			return;
+		}
+		conn->sasl_state = SASL_CAP_REQ;
+		irc_printf(conn, "CAP REQ :sasl\r\n");
+	} else if (strcmp(sub, "ACK") == 0 &&
+	  conn->sasl_state == SASL_CAP_REQ) {
+		conn->sasl_state = SASL_AUTH;
+		irc_printf(conn, "AUTHENTICATE PLAIN\r\n");
+	} else if (strcmp(sub, "NAK") == 0) {
+		irc_sasl_end(conn, "the server wouldn't start it");
+	}
+}
+
+/* "account\0account\0password", in base64, 400 characters a line */
+static void
+irc_sasl_send_login(struct irc_connection *conn)
+{
+	struct sasl_entry *sasl = settings_find_sasl(conn->hostname);
+	unsigned char plain[1 + 32 + 32 + 64];
+	char enc[((sizeof(plain) + 2) / 3) * 4 + 1], piece[401];
+	size_t a, p, n, len, i;
+
+	if (sasl == NULL) {
+		irc_printf(conn, "AUTHENTICATE *\r\n");	/* abort */
+		return;
+	}
+	a = strlen(sasl->account);
+	/* the password as the server expects it: UTF-8 */
+	{
+		char *u = NULL;
+		const char *pw = settings_pw(sasl->password);
+		p = macroman_to_utf8_string((char *)pw, strlen(pw), &u);
+		if (u == NULL || p > 64) {
+			if (u)
+				xfree(&u);
+			irc_printf(conn, "AUTHENTICATE *\r\n");
+			return;
+		}
+		memcpy(plain + 1 + 64, u, p);	/* parked: copied below */
+		memset(u, 0, p);
+		xfree(&u);
+	}
+	n = 0;
+	memcpy(plain + n, sasl->account, a);
+	n += a;
+	plain[n++] = '\0';
+	memcpy(plain + n, sasl->account, a);
+	n += a;
+	plain[n++] = '\0';
+	memmove(plain + n, plain + 1 + 64, p);
+	n += p;
+	len = base64(plain, n, enc);
+	memset(plain, 0, sizeof(plain));
+	for (i = 0; i < len; i += 400) {
+		strlcpy(piece, enc + i, sizeof(piece));
+		irc_printf(conn, "AUTHENTICATE %s\r\n", piece);
+	}
+	if (len % 400 == 0)
+		irc_printf(conn, "AUTHENTICATE +\r\n");
+	memset(enc, 0, sizeof(enc));
 }
 
 /* ------------------------------------------------------------------ */

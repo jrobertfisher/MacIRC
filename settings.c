@@ -263,6 +263,10 @@ settings_load(void)
 			pw_load(tsettings.opers[i].password,
 			  sizeof(tsettings.opers[i].password), SECRET_OPER,
 			  tsettings.opers[i].host, tsettings.opers[i].name);
+		for (i = 0; i < MAX_SERVERS; i++)
+			pw_load(tsettings.sasl[i].password,
+			  sizeof(tsettings.sasl[i].password), SECRET_SASL,
+			  tsettings.sasl[i].host, tsettings.sasl[i].account);
 	}
 	settings = tsettings;
 	return true;
@@ -328,6 +332,11 @@ settings_save(struct settings *tsettings)
 			pw_save(out.opers[i].password,
 			  sizeof(out.opers[i].password), SECRET_OPER,
 			  out.opers[i].host, out.opers[i].name, !(out.options & OPT_NO_KEYCHAIN));
+		for (i = 0; i < MAX_SERVERS; i++)
+			pw_save(out.sasl[i].password,
+			  sizeof(out.sasl[i].password), SECRET_SASL,
+			  out.sasl[i].host, out.sasl[i].account,
+			  !(out.options & OPT_NO_KEYCHAIN));
 		FSWrite(pb.ioParam.ioRefNum, &len, &out);
 		memset(&out, 0, sizeof(out));
 	}
@@ -349,5 +358,17 @@ settings_find_oper(const char *host)
 		if (settings.opers[i].host[0] &&
 		  strcasecmp(settings.opers[i].host, host) == 0)
 			return &settings.opers[i];
+	return NULL;
+}
+
+struct sasl_entry *
+settings_find_sasl(const char *host)
+{
+	short i;
+
+	for (i = 0; i < MAX_SERVERS; i++)
+		if (settings.sasl[i].host[0] && settings.sasl[i].account[0] &&
+		  strcasecmp(settings.sasl[i].host, host) == 0)
+			return &settings.sasl[i];
 	return NULL;
 }

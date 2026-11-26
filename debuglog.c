@@ -41,8 +41,13 @@ dlog_irc(const char *host, bool to, const char *line, size_t len)
 		len = sizeof(buf) - 1;
 	memcpy(buf, line, len);
 	buf[len] = '\0';
-	/* PASS <password>, OPER <name> <password>: not the passwords */
-	if (to && strncasecmp(buf, "PASS ", 5) == 0)
+	/* PASS <password>, OPER <name> <password>, and AUTHENTICATE's
+	   login (base64, but readable all the same): not the passwords */
+	if (to && strncasecmp(buf, "AUTHENTICATE ", 13) == 0 &&
+	  strcmp(buf + 13, "PLAIN") != 0 && strcmp(buf + 13, "+") != 0 &&
+	  strcmp(buf + 13, "*") != 0)
+		strlcpy(buf + 13, "(hidden)", sizeof(buf) - 13);
+	else if (to && strncasecmp(buf, "PASS ", 5) == 0)
 		strlcpy(buf + 5, "(hidden)", sizeof(buf) - 5);
 	else if (to && strncasecmp(buf, "OPER ", 5) == 0) {
 		char *sp = strchr(buf + 5, ' ');

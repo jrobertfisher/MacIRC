@@ -38,9 +38,9 @@ pascal OSStatus KCRELEASEITEM(void **item);
 
 #define KEY_FILE	"\pMac#IRC Key"
 #define STORE_FILE	"\pMac#IRC Passwords"
-#define STORE_MAGIC	'MIpw'
+#define STORE_MAGIC	'MIp2'	/* records with 64-byte passwords */
 #define MAX_RECORDS	32
-#define MAX_PW		32
+#define MAX_PW		64
 
 struct record {
 	char kind;
@@ -172,6 +172,7 @@ keychain_names(char kind, const char *host, const char *account,
 	char a[128];
 
 	pstr_from(service, kind == SECRET_SERVER ? "Mac#IRC server password" :
+	  kind == SECRET_SASL ? "Mac#IRC account password" :
 	  "Mac#IRC operator password");
 	if (account && account[0])
 		snprintf(a, sizeof(a), "%s@%s", account, host);

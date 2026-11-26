@@ -131,12 +131,12 @@ resource 'DITL' (140, "PREFS_DITL") { {
 } };
 
 resource 'DLOG' (141, "SERVER_DLOG") {
-    { 60, 60, 306, 440 }, movableDBoxProc, invisible, noGoAway, 0, 141,
+    { 60, 60, 394, 440 }, movableDBoxProc, invisible, noGoAway, 0, 141,
     "Server", alertPositionMainScreen
 };
 resource 'DITL' (141, "SERVER_DITL") { {
-    { 216, 292, 236, 364 }, Button { enabled, "OK" };
-    { 216, 204, 236, 276 }, Button { enabled, "Cancel" };
+    { 304, 292, 324, 364 }, Button { enabled, "OK" };
+    { 304, 204, 324, 276 }, Button { enabled, "Cancel" };
     { 14, 16, 30, 130 }, StaticText { disabled, "Name:" };
     { 14, 136, 30, 364 }, EditText { enabled, "" };
     { 38, 16, 54, 130 }, StaticText { disabled, "Server address:" };
@@ -150,7 +150,13 @@ resource 'DITL' (141, "SERVER_DITL") { {
     { 112, 136, 128, 364 }, EditText { enabled, "" };
     { 134, 136, 150, 364 }, StaticText { disabled, "e.g. #mac,#retro" };
     { 156, 16, 174, 364 }, CheckBox { enabled, "Hide the message of the day" };
-    { 180, 16, 212, 364 }, StaticText { disabled, "Secure connections usually use port 6697; plain ones 6667." }
+    { 180, 16, 212, 364 }, StaticText { disabled, "Secure connections usually use port 6697; plain ones 6667." };
+    { 220, 16, 236, 364 }, StaticText { disabled, "Account login (SASL), for a registered nick:" };
+    { 242, 16, 258, 130 }, StaticText { disabled, "Account:" };
+    { 242, 136, 258, 364 }, EditText { enabled, "" };
+    { 266, 16, 282, 130 }, StaticText { disabled, "Password:" };
+    { 266, 136, 282, 364 }, EditText { enabled, "" };
+    { 288, 136, 300, 364 }, StaticText { disabled, "Logs in as Mac#IRC connects" }
 } };
 
 resource 'DLOG' (142, "CONNECT2_DLOG") {
