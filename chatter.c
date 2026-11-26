@@ -1055,6 +1055,17 @@ chan_char(unsigned char c)
 	return c > ' ' && c != ',' && c != 0x07;
 }
 
+/* MacIRC: does this look like a channel to link to? # does; so does
+   any other channel type the server has, except + & and !, which in
+   text are more often something else ("+Ptn" modes, "& co") */
+static bool
+link_channel(struct irc_connection *conn, const char *s)
+{
+	if (s[0] == '#')
+		return true;
+	return strchr("+&!", s[0]) == NULL && irc_is_channel(conn, s);
+}
+
 /* MacIRC: the #channel (by conn's channel types) at or just before
    offset in te, into out; false if there isn't one */
 static bool
@@ -1084,7 +1095,7 @@ chatter_channel_at(TEHandle te, short offset, struct irc_connection *conn,
 	while (end > start && strchr(".,!?:;)>]\"'", text[end - 1]))
 		end--;
 	n = end - start;
-	if (n < 2 || n >= (short)size || !irc_is_channel(conn, text + start))
+	if (n < 2 || n >= (short)size || !link_channel(conn, text + start))
 		return false;
 	memcpy(out, text + start, n);
 	out[n] = '\0';
@@ -1862,7 +1873,7 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 				scrp_ele->scrpColor = link_saved.scrpColor;
 			}
 		}
-		if (stop_formatting && !in_link && irc_is_channel(conn,
+		if (stop_formatting && !in_link && link_channel(conn,
 		  conv_buf + n) && (buf_out_len == 0 ||
 		  strchr(" (<[\"'", buf_out[buf_out_len - 1]))) {
 			size_t end = n;
