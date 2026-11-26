@@ -588,8 +588,9 @@ irc_notify_poll(struct irc_connection *conn)
 	char nicks[LISTS_LEN], e[64];
 	const char *p = lists_notify;
 
-	if (conn->has_monitor || lists_notify[0] == '\0' ||
-	  TickCount() < conn->ison_next)
+	/* (not before the server's welcome: it would refuse it) */
+	if (!conn->did_autojoin || conn->has_monitor ||
+	  lists_notify[0] == '\0' || TickCount() < conn->ison_next)
 		return;
 	conn->ison_next = TickCount() + 60 * 60L;
 	nicks[0] = '\0';
