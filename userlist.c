@@ -72,6 +72,8 @@ static struct {
 	unsigned long last_click;
 	short last_click_row;
 	short balloon;			/* item whose balloon is showing, or -1 */
+	char find[32];			/* typed so far, to find a nick */
+	unsigned long find_at;		/* when the last letter was typed */
 } ul;
 
 static void ul_update(struct focusable *f, EventRecord *e);
@@ -79,6 +81,7 @@ static void ul_mouse_down(struct focusable *f, EventRecord *e);
 static void ul_idle(struct focusable *f, EventRecord *e);
 static bool ul_quit(struct focusable *f);
 static void ul_resize(struct focusable *f, EventRecord *e);
+static void ul_key(struct focusable *f, EventRecord *e);
 
 /* places the list, mode switches and buttons for the window's size: the
    buttons (three rows of three) along the bottom, above the size box;
@@ -186,7 +189,7 @@ userlist_init(void)
 	ul.focusable->cookie = &ul;
 	ul.focusable->update = ul_update;
 	ul.focusable->mouse_down = ul_mouse_down;
-	ul.focusable->key_down = inputline_key;   /* typing goes to the Input Line */
+	ul.focusable->key_down = ul_key;	/* find a nick, arrows; else the Input Line */
 	ul.focusable->idle = ul_idle;
 	ul.focusable->resize = ul_resize;
 	ul.focusable->quit = ul_quit;
@@ -595,6 +598,87 @@ ul_mouse_down(struct focusable *f, EventRecord *e)
 			if (c == ul.btn[n])
 				ul_button(n);
 	}
+}
+
+/* scrolls so the selected row shows */
+static void
+ul_show_selected(void)
+{
+	short rows = ul_rows_visible();
+
+	if (ul.selected < 0)
+		return;
+	if (ul.selected < ul.top)
+		ul.top = ul.selected;
+	else if (ul.selected >= ul.top + rows)
+		ul.top = ul.selected - rows + 1;
+}
+
+static void
+ul_select(short row)
+{
+	GrafPtr old;
+
+	if (row < 0 || row >= ul.count)
+		return;
+	ul.selected = row;
+	ul_show_selected();
+	GetPort(&old);
+	SetPort(ul.win);
+	ul_refresh_controls();
+	ul_draw_rows();
+	TextFont(systemFont);
+	TextSize(12);
+	SetPort(old);
+}
+
+/* in the Users window: letters find a nick (typed within a second of each
+   other they add up: "ZZ" then "d" finds ZZdawg), up and down arrows move
+   the selection; other keys go to the Input Line */
+static void
+ul_key(struct focusable *f, EventRecord *e)
+{
+	char k = e->message & charCodeMask;
+	size_t len;
+	short i;
+
+	if (e->modifiers & cmdKey) {
+		inputline_key(f, e);
+		return;
+	}
+	if (k == 0x1E || k == 0x1F) {		/* up, down */
+		if (ul.count == 0)
+			return;
+		if (ul.selected < 0)
+			ul_select(k == 0x1E ? ul.count - 1 : 0);
+		else
+			ul_select(ul.selected + (k == 0x1E ? -1 : 1));
+		return;
+	}
+	if ((unsigned char)k > ' ' && k != 0x7F) {
+		if (TickCount() - ul.find_at > 60)
+			ul.find[0] = '\0';
+		ul.find_at = TickCount();
+		len = strlen(ul.find);
+		if (len < sizeof(ul.find) - 1) {
+			ul.find[len] = k;
+			ul.find[len + 1] = '\0';
+		}
+		len = strlen(ul.find);
+		for (i = 0; i < ul.count; i++)
+			if (strncasecmp(ul.nicks[i], ul.find, len) == 0) {
+				ul_select(i);
+				return;
+			}
+		/* no nick starts that way: the nearest after it, alphabetically */
+		for (i = 0; i < ul.count; i++)
+			if (strncasecmp(ul.nicks[i], ul.find, len) > 0) {
+				ul_select(i);
+				return;
+			}
+		return;
+	}
+	inputline_key(f, e);
 }
 
 static bool
