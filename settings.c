@@ -66,6 +66,7 @@ settings_defaults(struct settings *t)
 		t->servers[n].port = known[n].port;
 		t->servers[n].tls = known[n].tls;
 	}
+	settings_sort_servers(t, NULL);	/* Libera.Chat stays the default */
 	t->autoconnect = 1;
 	t->mode_invisible = 1;
 
@@ -92,6 +93,32 @@ settings_defaults(struct settings *t)
 
 	t->ctcp_version = t->ctcp_ping = t->ctcp_time = t->ctcp_finger =
 	    t->ctcp_clientinfo = t->ctcp_flood = 1;
+}
+
+/* sorts the server list by name (ignoring capitals); the default, and
+   *follow if given, keep pointing at the same servers */
+void
+settings_sort_servers(struct settings *t, short *follow)
+{
+	short i, j;
+	struct server_entry tmp;
+
+	for (i = 1; i < t->nservers; i++) {
+		for (j = i; j > 0 && strcasecmp(t->servers[j - 1].name,
+		    t->servers[j].name) > 0; j--) {
+			tmp = t->servers[j];
+			t->servers[j] = t->servers[j - 1];
+			t->servers[j - 1] = tmp;
+			if (t->default_server == j)
+				t->default_server = j - 1;
+			else if (t->default_server == j - 1)
+				t->default_server = j;
+			if (follow && *follow == j)
+				*follow = j - 1;
+			else if (follow && *follow == j - 1)
+				*follow = j;
+		}
+	}
 }
 
 struct server_entry *

@@ -93,6 +93,9 @@ bool settings_load(void);
 void settings_save(struct settings *tsettings);
 void settings_defaults(struct settings *t);
 
+/* sorts the servers by name; *follow (if given) tracks an index */
+void settings_sort_servers(struct settings *t, short *follow);
+
 /* the default server, or NULL if there isn't one */
 struct server_entry *settings_default_server(void);
 

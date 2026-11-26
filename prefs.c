@@ -315,6 +315,7 @@ fill_server_list(void)
 	char row[160];
 	short i;
 
+	settings_sort_servers(&ps.t, &ps.selected);	/* by name */
 	LDoDraw(false, ps.list);
 	LDelRow(0, 0, ps.list);
 	for (i = 0; i < ps.t.nservers; i++) {
