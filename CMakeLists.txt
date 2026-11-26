@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.15)
 project(MacIRC C)
+set(MACIRC_VERSION 1.0)	# as in macirc.r and installer.r
 
 set(CMAKE_C_STANDARD 99)
 # mbedTLS (MacShell's fork) with MacIRC's settings, in 68020 code: TLS needs
@@ -89,4 +90,8 @@ add_custom_command(TARGET MacIRCInstaller_APPL POST_BUILD
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/set_bundle_bit.py
         ${CMAKE_CURRENT_BINARY_DIR}/MacIRCInstaller.bin
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/scrub_paths.py
-        ${CMAKE_CURRENT_BINARY_DIR}/MacIRCInstaller.bin)
+        ${CMAKE_CURRENT_BINARY_DIR}/MacIRCInstaller.bin
+    # the file people download
+    COMMAND ${CMAKE_COMMAND} -E copy
+        ${CMAKE_CURRENT_BINARY_DIR}/MacIRCInstaller.bin
+        ${CMAKE_CURRENT_BINARY_DIR}/MacIRC_v${MACIRC_VERSION}_installer.bin)
