@@ -46,7 +46,7 @@ struct server_entry {
    Operator); the password is scrambled in the file, as servers' are */
 #define MAX_OPERS	8
 struct oper_entry {
-	char host[64];			/* blank: unused */
+	char host[64];			/* "address:port"; blank: unused */
 	char name[32];
 	char password[32];
 	unsigned char autologin;	/* log in on connecting */
@@ -121,10 +121,10 @@ struct settings {
 
 /* the SASL login for host (with an account), or NULL */
 struct sasl_entry *settings_find_sasl(const char *host, unsigned short port);
-void sasl_key(char *out, size_t size, const char *host, unsigned short port);
+void server_key(char *out, size_t size, const char *host, unsigned short port);
 
 /* the saved operator login for host, or NULL */
-struct oper_entry *settings_find_oper(const char *host);
+struct oper_entry *settings_find_oper(const char *host, unsigned short port);
 
 extern struct settings settings;
 

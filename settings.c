@@ -350,20 +350,23 @@ create_failed:
 
 
 struct oper_entry *
-settings_find_oper(const char *host)
+settings_find_oper(const char *host, unsigned short port)
 {
+	char key[sizeof(settings.opers[0].host)];
 	short i;
 
+	server_key(key, sizeof(key), host, port);
 	for (i = 0; i < MAX_OPERS; i++)
 		if (settings.opers[i].host[0] &&
-		  strcasecmp(settings.opers[i].host, host) == 0)
+		  strcasecmp(settings.opers[i].host, key) == 0)
 			return &settings.opers[i];
 	return NULL;
 }
 
-/* what an account login is kept under: "address:port" */
+/* what a server's logins (account, operator) are kept under:
+   "address:port" */
 void
-sasl_key(char *out, size_t size, const char *host, unsigned short port)
+server_key(char *out, size_t size, const char *host, unsigned short port)
 {
 	snprintf(out, size, "%s:%u", host, (unsigned int)port);
 }
@@ -374,7 +377,7 @@ settings_find_sasl(const char *host, unsigned short port)
 	char key[sizeof(settings.sasl[0].host)];
 	short i;
 
-	sasl_key(key, sizeof(key), host, port);
+	server_key(key, sizeof(key), host, port);
 
 	for (i = 0; i < MAX_SERVERS; i++)
 		if (settings.sasl[i].host[0] && settings.sasl[i].account[0] &&

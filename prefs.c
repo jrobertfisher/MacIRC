@@ -496,7 +496,7 @@ edit_sasl(const char *host, unsigned short port)
 	char key[sizeof(ps.t.sasl[0].host)];
 	short i;
 
-	sasl_key(key, sizeof(key), host, port);
+	server_key(key, sizeof(key), host, port);
 
 	for (i = 0; i < MAX_SERVERS; i++)
 		if (ps.t.sasl[i].host[0] && strcasecmp(ps.t.sasl[i].host,
@@ -616,7 +616,7 @@ server_edit(struct server_entry *s, bool is_new)
 			}
 		}
 		if (sasl) {
-			sasl_key(sasl->host, sizeof(sasl->host), s->host, s->port);
+			server_key(sasl->host, sizeof(sasl->host), s->host, s->port);
 			strlcpy(sasl->account, account, sizeof(sasl->account));
 			if (srv_account_pw[0] ||
 			  !settings_pw_unavailable(sasl->password))

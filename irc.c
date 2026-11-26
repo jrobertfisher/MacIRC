@@ -293,6 +293,8 @@ irc_tls_check_pin(struct irc_connection *conn)
 
 /* called from irc_process while the handshake runs: a few steps at a time,
    so the windows keep working */
+#define TLS_GIVE_UP	(120 * 60L)	/* ticks: a 68030 needs a while */
+
 static void
 irc_tls_continue(struct irc_connection *conn)
 {
@@ -304,8 +306,19 @@ irc_tls_continue(struct irc_connection *conn)
 		if (r != 0)
 			break;
 	}
-	if (r == 0)
+	if (r == 0) {
+		/* MacIRC: a server that isn't answering (a plain one, say,
+		   on a port for plain connections) */
+		if (TickCount() - conn->tls_start > TLS_GIVE_UP) {
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* No secure connection after %d seconds; is "
+			  "port %u for secure connections?$0",
+			  TLS_GIVE_UP / 60, (unsigned int)conn->port);
+			conn->user_quit = true;	/* trying again won't help */
+			conn->state = IRC_STATE_DEAD;
+		}
 		return;
+	}
 	if (r < 0) {
 		tls_error_text(r, err, sizeof(err));
 		chatter_printf(conn->chatter, conn, NULL,

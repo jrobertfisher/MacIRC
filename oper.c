@@ -134,7 +134,7 @@ get_check(short n)
 static void
 remember(bool autologin)
 {
-	struct oper_entry *e = settings_find_oper(op_conn->hostname);
+	struct oper_entry *e = settings_find_oper(op_conn->hostname, op_conn->port);
 	short i;
 
 	if (e == NULL) {
@@ -148,7 +148,8 @@ remember(bool autologin)
 		}
 		e = &settings.opers[i];
 		memset(e, 0, sizeof(*e));
-		strlcpy(e->host, op_conn->hostname, sizeof(e->host));
+		server_key(e->host, sizeof(e->host), op_conn->hostname,
+		  op_conn->port);
 	}
 	if (strcmp(e->name, op_name) != 0 && e->name[0])
 		secret_delete(SECRET_OPER, e->host, e->name);	/* renamed */
@@ -161,7 +162,7 @@ remember(bool autologin)
 static void
 forget(void)
 {
-	struct oper_entry *e = settings_find_oper(op_conn->hostname);
+	struct oper_entry *e = settings_find_oper(op_conn->hostname, op_conn->port);
 
 	if (e == NULL)
 		return;
@@ -215,7 +216,7 @@ oper_show(void)
 		return;
 	SetPort(op_dlg);
 	status();
-	saved = settings_find_oper(op_conn->hostname);
+	saved = settings_find_oper(op_conn->hostname, op_conn->port);
 	if (saved)
 		strlcpy(op_name, saved->name, sizeof(op_name));
 	set_text(OP_NAME, op_name[0] ? op_name : op_conn->nick);
@@ -274,7 +275,7 @@ oper_show(void)
 			break;
 		case OP_AUTO:
 			set_check(OP_AUTO, !get_check(OP_AUTO));
-			if ((saved = settings_find_oper(op_conn->hostname))) {
+			if ((saved = settings_find_oper(op_conn->hostname, op_conn->port))) {
 				saved->autologin = get_check(OP_AUTO);
 				settings_save(&settings);
 			}
@@ -336,7 +337,7 @@ oper_show(void)
 void
 oper_autologin(struct irc_connection *conn)
 {
-	struct oper_entry *e = settings_find_oper(conn->hostname);
+	struct oper_entry *e = settings_find_oper(conn->hostname, conn->port);
 
 	if (e && e->autologin && e->name[0] && settings_pw(e->password)[0])
 		irc_printf(conn, "OPER %s %s\r\n", e->name, e->password);
