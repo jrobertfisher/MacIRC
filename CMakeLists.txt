@@ -4,6 +4,11 @@ project(MacIRC C)
 set(CMAKE_C_STANDARD 99)
 # mbedTLS (MacShell's fork) with MacIRC's settings, in 68020 code: TLS needs
 # 32-bit multiply, and MacIRC checks for a 68020 before using it
+# a debug build writes debug.log next to the application
+option(MACIRC_DEBUG "write debug.log" OFF)
+if(MACIRC_DEBUG)
+    add_compile_definitions(MACIRC_DEBUG)
+endif()
 add_compile_definitions("MBEDTLS_USER_CONFIG_FILE=\"${CMAKE_CURRENT_SOURCE_DIR}/macirc_mbedtls_config.h\"")
 set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)

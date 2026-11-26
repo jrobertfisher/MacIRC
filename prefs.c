@@ -589,7 +589,6 @@ fill_items(void)
 	set_check(d, PI_MIRC_COLORS, t->mirc_colors);
 	set_check(d, PI_NICK_COLORS, t->nick_colors);
 	set_check(d, PI_ASK_QUIT, t->ask_quit);
-	set_check(d, PI_DEBUG_LOG, (t->options & OPT_DEBUG_LOG) != 0);
 	for (i = 0; i < NFKEYS; i++)
 		set_text(d, PI_FKEY_0 + 2 * i, t->fkeys[i]);
 
@@ -639,8 +638,6 @@ read_items(void)
 	t->mirc_colors = get_check(d, PI_MIRC_COLORS);
 	t->nick_colors = get_check(d, PI_NICK_COLORS);
 	t->ask_quit = get_check(d, PI_ASK_QUIT);
-	t->options = get_check(d, PI_DEBUG_LOG) ? t->options | OPT_DEBUG_LOG :
-	  t->options & ~OPT_DEBUG_LOG;
 	for (i = 0; i < NFKEYS; i++)
 		get_text(d, PI_FKEY_0 + 2 * i, t->fkeys[i], sizeof(t->fkeys[i]));
 
