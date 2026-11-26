@@ -26,6 +26,7 @@
 #include "macentropy.h"
 #include "inputline.h"
 #include "sounds.h"
+#include "dcc.h"
 #include "userlist.h"
 
 NMRec notification = { 0 };
@@ -101,6 +102,7 @@ main(void)
 	dlog("main: menus ready");
 	inputline_init();
 	userlist_init();
+	dcc_init();
 #ifdef MALLOC_DEBUG
 	debug_menu = NewMenu(DEBUG_MENU_DUMP_ID, "\pDebug");
 	AppendMenu(debug_menu, "\pDump Allocations");
@@ -401,6 +403,11 @@ handle_menu(long menu_id)
 			break;
 		}
 		default:
+			if (LoWord(menu_id) == WINDOW_MENU_DCC_ID) {
+				dcc_show();
+				ret = true;
+				break;
+			}
 			if (LoWord(menu_id) >= WINDOW_MENU_N_ID) {
 				/* MacIRC: items follow the list of chat windows */
 				struct chatter *w =

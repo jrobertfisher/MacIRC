@@ -61,7 +61,8 @@
 
 #define WINDOW_MENU_ID			133
 #define WINDOW_MENU_HIDE_ID		1
-#define WINDOW_MENU_N_ID		3
+#define WINDOW_MENU_DCC_ID		2	/* MacIRC */
+#define WINDOW_MENU_N_ID		4
 
 #define WAIT_TYPE_NONE			(1 << 0)
 #define WAIT_TYPE_BACKGROUND	(1 << 1)

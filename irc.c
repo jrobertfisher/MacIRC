@@ -25,6 +25,7 @@
 #include "pin.h"
 #include "userlist.h"
 #include "sounds.h"
+#include "dcc.h"
 
 short irc_recv(struct irc_connection *conn);
 size_t irc_send(struct irc_connection *conn, char *line, size_t size);
@@ -856,6 +857,10 @@ irc_process_server(struct irc_connection *conn)
 					chatter_printf(conn->chatter, conn, msg.arg[0],
 					  "* %s$/ %s",
 					  user->nick, msg.msg + 8);
+				} else if (strcmp(msg.arg[0], conn->nick) == 0 &&
+				  strncmp(msg.msg + 1, "DCC ", 4) == 0) {
+					/* MacIRC: a DCC offer (dcc.c) */
+					dcc_ctcp(conn, user->nick, msg.msg + 1);
 				} else if (strcmp(msg.arg[0], conn->nick) == 0 &&
 				  irc_ctcp_flooded(conn)) {
 					/* MacIRC: too many requests; not answered */
@@ -1938,6 +1943,13 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		strsep(&str, " ");
 	}
 
+	/* MacIRC: in a DCC chat window ("=nick"), lines go over DCC */
+	if (query_nick != NULL && query_nick[0] == '=' &&
+	    (say || str[0] != '/' || strncasecmp(str, "/me ", 4) == 0)) {
+		dcc_chat_say(conn, query_nick, str);
+		return;
+	}
+
 	if (say || str[0] != '/') {
 		if (channel != NULL) {
 			irc_printf(conn, "PRIVMSG %s :%s\r\n", channel->name, str);
@@ -2028,6 +2040,11 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		else
 			irc_printf(conn, "JOIN %s%s%s\r\n", channel_name,
 			  (str ? " " : ""), (str ? str : ""));
+		return;
+	}
+	if (strcasecmp(arg0, "dcc") == 0) {
+		/* MacIRC: /dcc send|chat|get|close (dcc.c) */
+		dcc_command(conn, str);
 		return;
 	}
 	if (strcasecmp(arg0, "me") == 0) {
