@@ -2474,6 +2474,22 @@ vsnprintf(char *s, size_t size, const char *fmt, void *p)
 }
 #endif /* Wallops' snprintf */
 
+/* Esc and command-period are Cancel (item 2) */
+static pascal Boolean
+ask_text_filter(DialogPtr d, EventRecord *e, short *hit)
+{
+	char key;
+
+	if (e->what == keyDown || e->what == autoKey) {
+		key = e->message & charCodeMask;
+		if (key == 0x1B || ((e->modifiers & cmdKey) && key == '.')) {
+			*hit = 2;
+			return true;
+		}
+	}
+	return ModalDialogFilter(d, e, hit);
+}
+
 /* MacIRC: asks for a line of text (DLOG 143: prompt ^0, field 4), with
    text as the suggestion; false if cancelled */
 bool
@@ -2484,7 +2500,7 @@ ask_text(const char *title, const char *prompt, char *text, size_t len)
 	Handle h;
 	Rect r;
 	Str255 p;
-	ModalFilterUPP filter = NewModalFilterUPP(ModalDialogFilter);
+	ModalFilterUPP filter = NewModalFilterUPP(ask_text_filter);
 	bool ok = false;
 	size_t n;
 
