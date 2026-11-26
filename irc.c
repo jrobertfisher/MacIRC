@@ -272,10 +272,10 @@ irc_tls_check_pin(struct irc_connection *conn)
 		{
 			char q[256];
 			/* (an alert's text stops at 255 characters) */
-			snprintf(q, sizeof(q), "%.40s sent a certificate not "
-			  "seen before.\r\rUsually it's another of the network's "
-			  "servers or a renewal (issuer %.45s; before, %.45s). "
-			  "It could also be someone impersonating the server.",
+			snprintf(q, sizeof(q), "%.32s sent a certificate not "
+			  "seen before.\r\rUsually it's another of its servers "
+			  "or a renewal (issuer %.32s, was %.32s), but it could "
+			  "be someone pretending to be the server.",
 			  conn->hostname, issuer, old_issuer);
 			ok = irc_tls_ask(true, q);
 		}
