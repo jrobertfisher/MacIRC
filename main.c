@@ -29,6 +29,7 @@
 #include "dcc.h"
 #include "winpos.h"
 #include "userlist.h"
+#include "snapdrag.h"
 
 NMRec notification = { 0 };
 struct settings settings;
@@ -189,7 +190,7 @@ main(void)
 				SystemClick(&event, event_win);
 				break;
 			case inDrag:
-				DragWindow(event_win, event.where, &screenBits.bounds);
+				snap_drag_window(event_win, &event);
 				break;
 			case inGrow:
 				if (found_focusable && found_focusable->resize)
