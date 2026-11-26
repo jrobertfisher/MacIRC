@@ -265,16 +265,18 @@ irc_tls_check_pin(struct irc_connection *conn)
 		}
 	} else if (result == PIN_CHANGED) {
 		chatter_printf(conn->chatter, conn, NULL,
-		  "$B*!* %s's certificate has changed!$0 Was %.32s... "
-		  "(issuer %s), now %.32s... (issuer %s)", conn->hostname,
+		  "$B*!* %s sent a certificate not seen before$0 (last "
+		  "one %.32s..., issuer %s; this one %.32s..., issuer %s)",
+		  conn->hostname,
 		  old_hex, old_issuer, hex, issuer);
 		{
 			char q[256];
-			snprintf(q, sizeof(q), "%s's certificate has CHANGED.\r\r"
-			  "Usually it was just renewed (issuer now %.60s, before "
-			  "%.60s), but it could be someone impersonating the "
-			  "server. Connect anyway?", conn->hostname, issuer,
-			  old_issuer);
+			/* (an alert's text stops at 255 characters) */
+			snprintf(q, sizeof(q), "%.40s sent a certificate not "
+			  "seen before.\r\rUsually it's another of the network's "
+			  "servers or a renewal (issuer %.45s; before, %.45s). "
+			  "It could also be someone impersonating the server.",
+			  conn->hostname, issuer, old_issuer);
 			ok = irc_tls_ask(true, q);
 		}
 	}

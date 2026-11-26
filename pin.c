@@ -75,36 +75,57 @@ same_host(const char *a, const char *b)
 	return *a == *b;
 }
 
+/* is this line host:port's? (its fingerprint and issuer into fp, iss) */
+static int
+line_is(const char *line, const char *end, const char *host,
+    unsigned short port, char *fp, char *iss, size_t iss_len)
+{
+	char h[256];
+	unsigned long pt;
+
+	return split_line(line, end - line, h, sizeof(h), &pt, fp, iss,
+	    iss_len) && pt == port && same_host(h, host);
+}
+
+/* the end of the line at line, and the start of the next */
+static const char *
+line_end(const char *line, const char **next)
+{
+	const char *end = line;
+
+	while (*end && *end != '\n' && *end != '\r')
+		end++;
+	*next = end;
+	while (**next == '\n' || **next == '\r')
+		(*next)++;
+	return end;
+}
+
 int
 pin_check(const char *text, const char *host, unsigned short port,
     const char *fp_hex, char *old_fp, size_t old_fp_len,
     char *old_issuer, size_t old_issuer_len)
 {
-	const char *line = text, *end;
-	char h[256], fp[65], iss[256];
-	unsigned long pt;
+	const char *line = text, *end, *next;
+	char fp[65], iss[256];
+	int known = 0;
 
 	if (text == NULL)
 		return PIN_NEW;
-	while (*line) {
-		end = line;
-		while (*end && *end != '\n' && *end != '\r')
-			end++;
-		if (split_line(line, end - line, h, sizeof(h), &pt, fp, iss, sizeof(iss)) &&
-		    pt == port && same_host(h, host)) {
-			if (strcmp(fp, fp_hex) == 0)
-				return PIN_MATCH;
-			if (old_fp)
-				snprintf(old_fp, old_fp_len, "%s", fp);
-			if (old_issuer)
-				snprintf(old_issuer, old_issuer_len, "%s", iss);
-			return PIN_CHANGED;
-		}
-		line = end;
-		while (*line == '\n' || *line == '\r')
-			line++;
+	for (; *line; line = next) {
+		end = line_end(line, &next);
+		if (!line_is(line, end, host, port, fp, iss, sizeof(iss)))
+			continue;
+		if (strcmp(fp, fp_hex) == 0)
+			return PIN_MATCH;
+		/* known, with another certificate: the newest is reported */
+		known = 1;
+		if (old_fp)
+			snprintf(old_fp, old_fp_len, "%s", fp);
+		if (old_issuer)
+			snprintf(old_issuer, old_issuer_len, "%s", iss);
 	}
-	return PIN_NEW;
+	return known ? PIN_CHANGED : PIN_NEW;
 }
 
 char *
@@ -114,27 +135,37 @@ pin_set(const char *text, const char *host, unsigned short port,
 	size_t tlen = text ? strlen(text) : 0;
 	size_t cap = tlen + strlen(host) + strlen(issuer) + 100;
 	char *out = malloc(cap), *o;
-	const char *line = text, *end;
-	char h[256], fp[65];
-	unsigned long pt;
+	const char *line, *end, *next;
+	char fp[65];
+	int have = 0, skip;
 
 	if (out == NULL)
 		return NULL;
+	/* how many host:port has already (besides this one) */
+	for (line = text; line && *line; line = next) {
+		end = line_end(line, &next);
+		if (line_is(line, end, host, port, fp, NULL, 0) &&
+		    strcmp(fp, fp_hex) != 0)
+			have++;
+	}
+	/* the oldest go, to keep PIN_KEEP with the new one */
+	skip = have >= PIN_KEEP ? have - (PIN_KEEP - 1) : 0;
 	o = out;
-	/* keep every other line */
-	while (line && *line) {
-		end = line;
-		while (*end && *end != '\n' && *end != '\r')
-			end++;
-		if (!(split_line(line, end - line, h, sizeof(h), &pt, fp, NULL, 0) &&
-		    pt == port && same_host(h, host)) && end > line) {
-			memcpy(o, line, end - line);
-			o += end - line;
-			*o++ = '\n';
+	for (line = text; line && *line; line = next) {
+		end = line_end(line, &next);
+		if (end == line)
+			continue;
+		if (line_is(line, end, host, port, fp, NULL, 0)) {
+			if (strcmp(fp, fp_hex) == 0)
+				continue;	/* added again, as the newest */
+			if (skip > 0) {
+				skip--;
+				continue;
+			}
 		}
-		line = end;
-		while (*line == '\n' || *line == '\r')
-			line++;
+		memcpy(o, line, end - line);
+		o += end - line;
+		*o++ = '\n';
 	}
 	o += snprintf(o, cap - (o - out), "%s %u %s %s\n", host, (unsigned)port,
 	    fp_hex, issuer);

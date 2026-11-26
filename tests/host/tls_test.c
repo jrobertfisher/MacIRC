@@ -66,14 +66,14 @@ static void session(int kx, const char *want_kx, unsigned char fp_out[32], char 
 
 	snprintf(line, sizeof(line), "NICK tlstest\r\nUSER t 0 * :t\r\nJOIN #mac\r\n");
 	CHECK(tls_write(&t, (unsigned char *)line, strlen(line), idle) == (int)strlen(line), "send NICK/USER/JOIN");
-	for (steps = 0; steps < 5000 && !strstr(buf, "this is the test server over TLS"); steps++) {
+	for (steps = 0; steps < 5000 && !strstr(buf, " 366 tlstest #mac "); steps++) {
 		r = tls_read(&t, (unsigned char *)buf + n, sizeof(buf) - 1 - n);
 		if (r < 0) break;
 		n += r; buf[n] = 0; got += r;
 		idle();
 	}
 	CHECK(strstr(buf, " 001 tlstest ") != NULL, "registered (001 welcome)");
-	CHECK(strstr(buf, "this is the test server over TLS") != NULL, "joined and got the channel message over TLS");
+	CHECK(strstr(buf, " 366 tlstest #mac ") != NULL, "joined #mac over TLS (end of its names list)");
 	tls_write(&t, (unsigned char *)"QUIT\r\n", 6, idle);
 	tls_end(&t, 1);
 	close(s);
@@ -105,8 +105,36 @@ int main(void)
 	free(list2);
 	CHECK(pin_check(list, "test.server", 6697, other, NULL, 0, NULL, 0) == PIN_MATCH &&
 	      pin_check(list, "irc.example", 6697, other, NULL, 0, NULL, 0) == PIN_MATCH,
-	      "replacing one server keeps the others");
-	CHECK(strstr(list, hex) == NULL, "the old fingerprint is gone");
+	      "adding to one server keeps the others");
+	CHECK(pin_check(list, "test.server", 6697, hex, NULL, 0, NULL, 0) == PIN_MATCH,
+	      "both of a server's certificates are trusted (several servers behind one name)");
+	{
+		/* up to PIN_KEEP per server, the oldest going first */
+		char fps[PIN_KEEP + 2][65];
+		int i, n = 0;
+		const char *q;
+		for (i = 0; i < PIN_KEEP + 2; i++) {
+			memset(fps[i], 'b', 64);
+			fps[i][0] = '0' + i;
+			fps[i][64] = 0;
+			list2 = pin_set(list, "many.example", 6697, fps[i], "CN=CA");
+			free(list);
+			list = list2;
+		}
+		for (q = list; (q = strstr(q, "many.example")) != NULL; q++)
+			n++;
+		CHECK(n == PIN_KEEP, "at most %d kept for one server (%d)", PIN_KEEP, n);
+		CHECK(pin_check(list, "many.example", 6697, fps[0], NULL, 0, NULL, 0) == PIN_CHANGED &&
+		      pin_check(list, "many.example", 6697, fps[PIN_KEEP + 1], NULL, 0, NULL, 0) == PIN_MATCH,
+		      "the oldest went, the newest is kept");
+		list2 = pin_set(list, "many.example", 6697, fps[PIN_KEEP + 1], "CN=CA");
+		free(list);
+		list = list2;
+		n = 0;
+		for (q = list; (q = strstr(q, fps[PIN_KEEP + 1])) != NULL; q++)
+			n++;
+		CHECK(n == 1, "the same certificate isn't kept twice");
+	}
 	CHECK(pin_check("# comment\n\ngarbage line\nshort 1 abc\n", "short", 1, "abc", NULL, 0, NULL, 0) == PIN_NEW,
 	      "comments and malformed lines are ignored");
 	printf("%s", list);
