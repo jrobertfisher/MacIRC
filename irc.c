@@ -1195,8 +1195,10 @@ irc_process_server(struct irc_connection *conn)
 				
 				if (us) {
 					/* mention to us, highlight */
+					/* MacIRC: the line stands out: bold, in
+					   the private-message colour */
 					chatter_printf(conn->chatter, conn, msg.arg[0],
-					  "$m<$U$k%s$0>$/ %s",
+					  "$h<$U$k%s$0>$/ %s",
 					  user->nick, msg.msg);
 					notify(conn->chatter->focusable, msg.msg,
 					  "Mention in %s by %s", msg.arg[0], user->nick);

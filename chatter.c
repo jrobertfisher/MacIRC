@@ -1578,7 +1578,8 @@ chatter_font(WindowPtr w, short *font, short *size, short *ascent,
 }
 
 /* MacIRC: a line's color: yours ($o), someone else's message ($m), a
-   private one ($p), or else an event's, from the codes before "$/" */
+   private one ($p), one mentioning you ($h, also bold), or else an
+   event's, from the codes before "$/" */
 static RGBColor
 chatter_line_color(const char *buf, size_t len)
 {
@@ -1591,6 +1592,7 @@ chatter_line_color(const char *buf, size_t len)
 		case 'o': return settings.col_own;
 		case 'm': return settings.col_other;
 		case 'p': return settings.col_priv;
+		case 'h': return settings.col_priv;
 		case '/': return settings.col_event;
 		}
 	}
@@ -1744,7 +1746,7 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 	ScrpSTElement *e, link_saved;
 	RGBColor line_color;
 	size_t link_end = 0;
-	bool in_link = false;
+	bool in_link = false, mention = false;
 	short font, size, ascent;
 	unsigned long now;
 	DateTimeRec dt;
@@ -1804,6 +1806,9 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 	
 	chatter_font(chatter->win, &font, &size, &ascent, &line_height);
 	line_color = chatter_line_color(conv_buf, len);
+	mention = strstr(conv_buf, "$h") != NULL &&
+	  strstr(conv_buf, "$h") < (strstr(conv_buf, "$/") ?
+	  strstr(conv_buf, "$/") : conv_buf + len);
 
 	scrp_rec = (StScrpRec *)(*scrp_rec_h);
 	scrp_rec->scrpNStyles = 1;
@@ -1858,6 +1863,9 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 				scrp_ele->scrpSize = size;
 				scrp_ele->scrpFace = 0;
 				scrp_ele->scrpColor = line_color;
+				/* MacIRC: a mention's message in bold */
+				if (c == '/' && mention)
+					scrp_ele->scrpFace = bold;
 				break;
 			}
 			continue;
