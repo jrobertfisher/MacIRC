@@ -196,7 +196,17 @@ utf8_to_macroman_string(char *str, size_t len, char *ret)
 	for (n = 0; n < len; n++) {
 		bytes++;
 		
-    	if (utf8_decode(&state, &codepoint, ustr[n]) == 0) {
+		if (utf8_decode(&state, &codepoint, ustr[n]) == UTF8_REJECT) {
+			/* MacIRC: not UTF-8 (text typed here is Mac Roman, and
+			   some people still send Latin-1): keep the sequence's
+			   first byte as it is, and carry on after it */
+			n -= bytes - 1;
+			ret[retlen++] = ustr[n];
+			bytes = 0;
+			state = UTF8_ACCEPT;
+			continue;
+		}
+		if (state == UTF8_ACCEPT) {
     		if (bytes > 1) {
     			utf8_bytes = 0;
     			if (bytes == 4)
@@ -228,6 +238,9 @@ utf8_to_macroman_string(char *str, size_t len, char *ret)
 			state = UTF8_ACCEPT;
     	}
 	}
+	/* MacIRC: an unfinished sequence at the end: as it is */
+	for (n = len - bytes; bytes > 0 && n < len; n++)
+		ret[retlen++] = ustr[n];
 	
 	ret[retlen] = '\0';
 	return retlen;

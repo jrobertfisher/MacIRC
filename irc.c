@@ -25,6 +25,7 @@
 #include "pin.h"
 #include "userlist.h"
 #include "chanadmin.h"
+#include "utf8.h"
 #include "oper.h"
 #include "sounds.h"
 #include "dcc.h"
@@ -655,6 +656,19 @@ irc_printf(struct irc_connection *conn, const char *format, ...)
 	}
 	
 	dlog_irc(conn->hostname, true, buf, len);	/* MacIRC */
+	{
+		/* MacIRC: what's typed is Mac Roman; IRC today is UTF-8 */
+		size_t i;
+		char *u = NULL;
+		for (i = 0; i < len && (unsigned char)buf[i] < 0x80; i++)
+			;
+		if (i < len && (len = macroman_to_utf8_string(buf, len, &u)) &&
+		  u != NULL) {
+			irc_send(conn, u, len);
+			xfree(&u);
+			return len;
+		}
+	}
 	irc_send(conn, buf, len);
 	
 	return len;

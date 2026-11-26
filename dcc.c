@@ -23,6 +23,7 @@
 #include <StandardFile.h>
 #include "chatter.h"
 #include "irc.h"
+#include "utf8.h"
 #include "tcp.h"
 #include "settings.h"
 #include "inputline.h"
@@ -1178,7 +1179,16 @@ dcc_chat_say(struct irc_connection *conn, const char *tabnick,
 			}
 			if (len > sizeof(line) - 1)
 				len = sizeof(line) - 1;
-			tcp_send(d, line, len);
+			{
+				/* Mac Roman to UTF-8, as for servers */
+				char *u = NULL;
+				size_t ulen = macroman_to_utf8_string(line, len, &u);
+				if (u != NULL) {
+					tcp_send(d, u, ulen);
+					xfree(&u);
+				} else
+					tcp_send(d, line, len);
+			}
 			return true;
 		}
 	}
