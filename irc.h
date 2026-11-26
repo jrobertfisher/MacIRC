@@ -96,6 +96,12 @@ struct irc_connection {
 	char prefix_chars[8];		/* their symbols: "~&@%+" */
 	char chantypes[8];		/* channel name prefixes: "#&" */
 	char chanmodes[64];		/* "A,B,C,D": which modes take arguments */
+	/* MacIRC: lines waiting to be sent, so as not to flood the server */
+#define IRC_SENDQ_MAX	64
+	char *sendq[IRC_SENDQ_MAX];
+	short sendq_len[IRC_SENDQ_MAX];
+	short sendq_head, sendq_count;
+	unsigned long send_clock;	/* ticks: when the last line "ends" */
 	struct irc_tls *tls;		/* MacIRC: TLS session (port 6697), or NULL */
 	unsigned long tls_start;
 	struct irc_channels_head channels_list;

@@ -266,6 +266,9 @@ chatter_wait_type(struct focusable *focusable)
 		/* MacIRC: keep the TLS handshake moving */
 		if (conn->ibuflen || conn->state == IRC_STATE_TLS_HANDSHAKE)
 			return WAIT_TYPE_URGENT;
+		/* MacIRC: lines waiting their turn to be sent */
+		if (conn->sendq_count)
+			return WAIT_TYPE_FOREGROUND;
 	}
 	
 	if (!focusable->visible)

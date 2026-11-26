@@ -83,6 +83,8 @@ irc_ctcp_flooded(struct irc_connection *conn)
 static char *irc_reply_dest(struct irc_connection *conn, const char *nick);
 static void irc_parse_isupport(struct irc_connection *conn,
   struct irc_msg *msg);
+static void irc_send_queued(struct irc_connection *conn);
+static void irc_sendq_clear(struct irc_connection *conn);
 
 struct irc_connections_head irc_connections_list =
   SLIST_HEAD_INITIALIZER(irc_connections_list);
@@ -469,6 +471,7 @@ irc_dealloc_connection(struct irc_connection *conn)
 	short n;
 	
 	irc_close_connection(conn);
+	irc_sendq_clear(conn);		/* MacIRC */
 	
 	while (!SLIST_EMPTY(&conn->channels_list))
 		irc_dealloc_channel(SLIST_FIRST(&conn->channels_list));
@@ -494,8 +497,10 @@ irc_dealloc_connection(struct irc_connection *conn)
 void
 irc_process(struct irc_connection *conn)
 {
-	if (conn->state >= IRC_STATE_UNREGISTERED)
+	if (conn->state >= IRC_STATE_UNREGISTERED) {
+		irc_send_queued(conn);	/* MacIRC */
 		irc_recv(conn);
+	}
 	
 	switch (conn->state) {
 	case IRC_STATE_DISCONNECTED:
@@ -645,6 +650,85 @@ irc_send(struct irc_connection *conn, char *line, size_t size)
 	return size;
 }
 
+/* ------------------------------------------------------------------ */
+/* MacIRC: pacing what's sent, as servers disconnect clients that send  */
+/* too fast ("Excess Flood"): each line costs 2 seconds, and the client */
+/* may be up to 10 seconds ahead; the rest waits its turn               */
+/* ------------------------------------------------------------------ */
+
+#define PACE_LINE	(2 * 60)	/* ticks a line costs */
+#define PACE_AHEAD	(10 * 60)	/* how far ahead sending may get */
+
+/* can a line go now (and if so, count it)? */
+static bool
+irc_pace_ok(struct irc_connection *conn)
+{
+	unsigned long now = TickCount();
+
+	if (conn->send_clock < now)
+		conn->send_clock = now;
+	if (conn->send_clock - now >= PACE_AHEAD)
+		return false;
+	conn->send_clock += PACE_LINE;
+	return true;
+}
+
+static void
+irc_send_paced(struct irc_connection *conn, char *line, size_t len)
+{
+	short slot;
+	char *copy;
+
+	/* answering a PING, and saying goodbye, can't wait */
+	if (strncmp(line, "PONG", 4) == 0 || strncmp(line, "QUIT", 4) == 0) {
+		irc_send(conn, line, len);
+		return;
+	}
+	if (conn->sendq_count == 0 && irc_pace_ok(conn)) {
+		irc_send(conn, line, len);
+		return;
+	}
+	if (conn->sendq_count == IRC_SENDQ_MAX) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!*$0 Too much waiting to be sent; a line was dropped");
+		return;
+	}
+	copy = xmalloc(len);
+	if (copy == NULL)
+		return;
+	memcpy(copy, line, len);
+	slot = (conn->sendq_head + conn->sendq_count) % IRC_SENDQ_MAX;
+	conn->sendq[slot] = copy;
+	conn->sendq_len[slot] = len;
+	conn->sendq_count++;
+}
+
+/* sends what's waiting, as fast as allowed */
+static void
+irc_send_queued(struct irc_connection *conn)
+{
+	short slot;
+
+	while (conn->sendq_count && conn->state >= IRC_STATE_UNREGISTERED &&
+	  irc_pace_ok(conn)) {
+		slot = conn->sendq_head;
+		irc_send(conn, conn->sendq[slot], conn->sendq_len[slot]);
+		xfree(&conn->sendq[slot]);
+		conn->sendq_head = (slot + 1) % IRC_SENDQ_MAX;
+		conn->sendq_count--;
+	}
+}
+
+static void
+irc_sendq_clear(struct irc_connection *conn)
+{
+	while (conn->sendq_count) {
+		xfree(&conn->sendq[conn->sendq_head]);
+		conn->sendq_head = (conn->sendq_head + 1) % IRC_SENDQ_MAX;
+		conn->sendq_count--;
+	}
+}
+
 size_t
 irc_printf(struct irc_connection *conn, const char *format, ...)
 {
@@ -671,12 +755,12 @@ irc_printf(struct irc_connection *conn, const char *format, ...)
 			;
 		if (i < len && (len = macroman_to_utf8_string(buf, len, &u)) &&
 		  u != NULL) {
-			irc_send(conn, u, len);
+			irc_send_paced(conn, u, len);
 			xfree(&u);
 			return len;
 		}
 	}
-	irc_send(conn, buf, len);
+	irc_send_paced(conn, buf, len);
 	
 	return len;
 }
