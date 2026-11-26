@@ -1424,6 +1424,33 @@ chatter_find_tab_in(struct chatter *chatter, struct irc_connection *conn,
 	return NULL;
 }
 
+/* MacIRC: a connection's tab before it knows its connection: while
+   connecting, a new server tab (added just before) has none yet; when
+   reconnecting, the tab still has the old connection to the same server */
+static struct chatter_tab *
+chatter_pending_tab(struct chatter *chatter, struct irc_connection *conn)
+{
+	struct chatter_tab *tab;
+
+	if (conn == NULL)
+		return NULL;
+	SLIST_FOREACH(tab, &chatter->tabs_list, list) {
+		if (tab->channel || tab->query_nick[0])
+			continue;
+		if (tab->conn == NULL)
+			return tab;
+	}
+	SLIST_FOREACH(tab, &chatter->tabs_list, list) {
+		if (tab->channel || tab->query_nick[0] || tab->conn == NULL)
+			continue;
+		if (tab->conn != conn && tab->conn->port == conn->port &&
+		  tab->conn->hostname && conn->hostname &&
+		  strcasecmp(tab->conn->hostname, conn->hostname) == 0)
+			return tab;
+	}
+	return NULL;
+}
+
 /* MacIRC: the tab for conn and dest_tab (a channel, a nick, or NULL for the
    connection's own tab): in chatter first, then in any window */
 struct chatter_tab *
@@ -1656,6 +1683,12 @@ chatter_printf(struct chatter *chatter, struct irc_connection *conn,
 	len = 0;
 	
 	tab = chatter_find_tab(chatter, conn, dest_tab);
+	/* MacIRC: no tab for it (a notice from NickServ, say): the
+	   connection's own tab, in the server window */
+	if (tab == NULL && dest_tab && dest_tab[0])
+		tab = chatter_find_tab(chatter, conn, NULL);
+	if (tab == NULL)
+		tab = chatter_pending_tab(chatter, conn);
 	if (tab == NULL) {
 		tab = SLIST_FIRST(&chatter->tabs_list);
 		if (tab == NULL)
