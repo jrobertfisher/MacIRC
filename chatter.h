@@ -96,6 +96,7 @@ struct chatter {
 	bool child;			/* MacIRC: a channel or private chat window */
 	bool closing;			/* MacIRC: its close box is closing it */
 	char menu_title[64];		/* MacIRC: its Window menu item */
+	char pos_key[64];		/* MacIRC: its remembered-position key */
 	struct focusable *focusable;
 	WindowPtr win;
 	BitMap shadow;

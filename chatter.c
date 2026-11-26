@@ -49,14 +49,9 @@ static char chatter_next_key[64];
 void
 chatter_winpos_key(struct chatter *chatter, char *out, size_t len)
 {
-	struct chatter_tab *t = SLIST_FIRST(&chatter->tabs_list);
-
-	if (!chatter->child || t == NULL)
-		strlcpy(out, "console", len);
-	else if (t->channel)
-		strlcpy(out, t->channel->name, len);
-	else
-		strlcpy(out, t->query_nick, len);
+	/* set when the window is made: by the time a channel window closes
+	   (quitting), its channel may already be gone */
+	strlcpy(out, chatter->pos_key[0] ? chatter->pos_key : "console", len);
 }
 void chatter_draw_tab_bar(struct chatter *chatter);
 void chatter_layout_tab(struct chatter *chatter, struct chatter_tab *tab,
@@ -141,8 +136,10 @@ chatter_new_window(bool child)
 	
 	/* MacIRC: where this window was last time (the server window, or a
 	   channel's or person's window by name) */
-	winpos_get(child ? chatter_next_key : "console", &bounds);
+	strlcpy(chatter->pos_key, child ? chatter_next_key : "console",
+	  sizeof(chatter->pos_key));
 	chatter_next_key[0] = '\0';
+	winpos_get(chatter->pos_key, &bounds);
 
 	snprintf(title, sizeof(title), "%s: Disconnected", PROGRAM_NAME);
 	dlog("chatter_init: before NewWindow");
@@ -608,6 +605,7 @@ chatter_close(struct focusable *focusable)
 	if (chatter->shadow.baseAddr)
 		xfree(&chatter->shadow.baseAddr);
 	
+	winpos_remember(chatter->pos_key, chatter->win);
 	SLIST_REMOVE(&chatters_list, chatter, chatter, list);
 	chatter_rebuild_window_menu();
 	DisposeWindow(focusable->win);
