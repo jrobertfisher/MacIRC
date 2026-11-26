@@ -1346,6 +1346,13 @@ irc_process_server(struct irc_connection *conn)
 			strlcat(msg.msg, msg.arg[5], sizeof(msg.msg));
 		}
 		if ((channel = irc_find_channel(conn, msg.arg[1]))) {
+			/* MacIRC: asked again after a change (or by Channel
+			   Admin) and nothing new: already shown */
+			if (channel->mode[0] &&
+			  strcmp(channel->mode, msg.arg[2]) == 0) {
+				userlist_changed();
+				return true;
+			}
 			if (channel->chatter && channel->mode[0] == '\0') {
 				/* initial mode set from join is unimportant */
 				tab = chatter_find_tab(conn->chatter, conn, msg.arg[1]);

@@ -527,6 +527,7 @@ chatter_focus_tab(struct chatter *chatter, struct chatter_tab *tab)
 	DrawControls(chatter->win);
 	dlog("focus: tab bar");
 	chatter_draw_tab_bar(chatter);
+	chatter_update_titlebar(chatter);	/* MacIRC: the tab's server */
 	dlog("focus: reveal");
 	chatter_reveal_shadow(chatter);
 	dlog("focus: menu");
