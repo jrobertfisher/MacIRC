@@ -2,11 +2,14 @@
  * Mac#IRC Installer: installs or removes Mac#IRC on a chosen disk, as
  * MacNTP's installer does. Shows the licenses first.
  *
- *   <disk>:Mac#IRC:Mac#IRC      the application
- *   <disk>:Mac#IRC:Read Me      (SimpleText)
- *   <disk>:Mac#IRC:License      (SimpleText)
- *   <disk>:Mac#IRC:Sounds:      for sound files (empty)
- *   <disk>:Mac#IRC:Downloads:   where DCC transfers go (empty)
+ *   <Documents>:macirc:Mac#IRC      the application
+ *   <Documents>:macirc:Read Me      (SimpleText)
+ *   <Documents>:macirc:License      (SimpleText)
+ *   <Documents>:macirc:Sounds:      for sound files (empty)
+ *   <Documents>:macirc:Downloads:   where DCC transfers go (empty)
+ *
+ * <Documents> is the disk's Documents folder (Mac OS 8 and later), or the
+ * top of the disk where there isn't one (System 7).
  *
  * The files travel inside this application as resources:
  *   'MIfk' 128   the application's resource fork (its data fork is empty)
@@ -45,7 +48,7 @@ enum {
 	kAppFork	= 128
 };
 
-#define FOLDER_NAME	"\pMac#IRC"
+#define FOLDER_NAME	"\pmacirc"
 #define APP_NAME	"\pMac#IRC"
 #define APP_CREATOR	'MIRC'
 #define README_NAME	"\pRead Me"
@@ -356,7 +359,21 @@ ChosenDisk(DialogPtr d, StringPtr name)
 /* the files                                                           */
 /* ------------------------------------------------------------------ */
 
-/* the Mac#IRC folder at the top of the disk: its directory ID */
+/* where the macirc folder goes: the disk's Documents folder, or its top
+   where there's no Documents folder */
+static long
+ParentID(short vRefNum)
+{
+	short fv;
+	long dir;
+
+	if (FindFolder(vRefNum, kDocumentsFolderType, kDontCreateFolder, &fv,
+	  &dir) == noErr && fv == vRefNum)
+		return dir;
+	return fsRtDirID;
+}
+
+/* the macirc folder: its directory ID */
 static OSErr
 FolderID(short vRefNum, Boolean create, long *dirID)
 {
@@ -366,7 +383,7 @@ FolderID(short vRefNum, Boolean create, long *dirID)
 	memset(&pb, 0, sizeof(pb));
 	pb.dirInfo.ioNamePtr = (StringPtr)FOLDER_NAME;
 	pb.dirInfo.ioVRefNum = vRefNum;
-	pb.dirInfo.ioDrDirID = fsRtDirID;
+	pb.dirInfo.ioDrDirID = ParentID(vRefNum);
 	err = PBGetCatInfoSync(&pb);
 	if (err == noErr) {
 		if (!(pb.dirInfo.ioFlAttrib & ioDirMask))
@@ -376,10 +393,10 @@ FolderID(short vRefNum, Boolean create, long *dirID)
 	}
 	if (err != fnfErr || !create)
 		return err;
-	return DirCreate(vRefNum, fsRtDirID, FOLDER_NAME, dirID);
+	return DirCreate(vRefNum, ParentID(vRefNum), FOLDER_NAME, dirID);
 }
 
-/* a folder inside the Mac#IRC folder, made if it isn't there */
+/* a folder inside the macirc folder, made if it isn't there */
 static OSErr
 SubFolder(short vRefNum, long parent, ConstStr255Param name)
 {
@@ -462,8 +479,8 @@ Explain(StringPtr msg, OSErr err, Boolean installing)
 	else if (err == dskFulErr)
 		PStrAppendC(msg, ": the disk is full.");
 	else if (err == dupFNErr)
-		PStrAppendC(msg, ": there's a file called \"Mac#IRC\" at the "
-		  "top of the disk.");
+		PStrAppendC(msg, ": there's a file called \"macirc\" where its "
+		  "folder goes.");
 	else {
 		PStrAppendC(msg, " (error ");
 		PStrAppendNum(msg, err);
@@ -503,8 +520,8 @@ DoInstall(DialogPtr d)
 		Status(d, msg);
 		return;
 	}
-	PStrCopyC(msg, replaced ? "Mac#IRC was updated in the Mac#IRC "
-	  "folder on \"" : "Mac#IRC is installed in the Mac#IRC folder on \"");
+	PStrCopyC(msg, replaced ? "Mac#IRC was updated in the macirc "
+	  "folder on \"" : "Mac#IRC is installed in the macirc folder on \"");
 	PStrAppend(msg, disk);
 	PStrAppendC(msg, "\". Open it, and its Settings window asks for "
 	  "your nick and a server. Your settings and passwords are kept "
@@ -512,7 +529,7 @@ DoInstall(DialogPtr d)
 	Status(d, msg);
 }
 
-/* deletes a file in the Mac#IRC folder (fine if it isn't there) */
+/* deletes a file in the macirc folder (fine if it isn't there) */
 static OSErr
 RemoveFile(short vRefNum, long dirID, ConstStr255Param name, Boolean *gone)
 {
@@ -544,8 +561,8 @@ DoRemove(DialogPtr d)
 	if (FolderID(vRefNum, false, &dirID) != noErr) {
 		PStrCopyC(msg, "Mac#IRC isn't installed on \"");
 		PStrAppend(msg, disk);
-		PStrAppendC(msg, "\" (there's no Mac#IRC folder at the top of "
-		  "the disk).");
+		PStrAppendC(msg, "\" (there's no macirc folder in its Documents "
+		  "folder).");
 		Status(d, msg);
 		return;
 	}
@@ -562,7 +579,7 @@ DoRemove(DialogPtr d)
 	/* Sounds and Downloads, and then the folder, if they're empty */
 	RemoveEmptyFolder(vRefNum, dirID, "\pSounds");
 	RemoveEmptyFolder(vRefNum, dirID, "\pDownloads");
-	RemoveEmptyFolder(vRefNum, fsRtDirID, FOLDER_NAME);
+	RemoveEmptyFolder(vRefNum, ParentID(vRefNum), FOLDER_NAME);
 	if (gone) {
 		PStrCopyC(msg, "Mac#IRC was removed from \"");
 		PStrAppend(msg, disk);
@@ -612,8 +629,8 @@ main(void)
 	SetDialogCancelItem(d, kQuitBtn);
 	BuildDiskMenu(d);
 	Status(d, "\pChoose a disk, then click Install. Mac#IRC goes in a "
-	  "Mac#IRC folder at the top of the disk, with its Read Me and "
-	  "License.");
+	  "macirc folder in the disk's Documents folder, with its Read Me "
+	  "and License. An earlier copy there is updated.");
 	ShowWindow(d);
 
 	while (hit != kQuitBtn) {
