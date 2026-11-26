@@ -2513,7 +2513,9 @@ ask_text(const char *title, const char *prompt, char *text, size_t len)
 	ModalFilterUPP filter = NewModalFilterUPP(ask_text_filter);
 	bool ok = false;
 	size_t n;
+	GrafPtr old;
 
+	GetPort(&old);
 	n = strlen(prompt);
 	if (n > 255)
 		n = 255;
@@ -2552,6 +2554,7 @@ ask_text(const char *title, const char *prompt, char *text, size_t len)
 		}
 	}
 	DisposeDialog(d);
+	SetPort(old);	/* drawing where it was */
 	DisposeModalFilterUPP(filter);
 	return ok;
 }

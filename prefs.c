@@ -340,6 +340,7 @@ fill_server_list(void)
 	LDoDraw(true, ps.list);
 	if (ps.tab == TAB_SERVERS) {
 		Rect r = item_rect(ps.dlg, PI_SRV_LIST);
+		SetPort(ps.dlg);
 		InvalRect(&r);
 	}
 }
@@ -529,7 +530,9 @@ server_edit(struct server_entry *s, bool is_new)
 	ModalFilterUPP filter = NewModalFilterUPP(server_filter);
 	struct sasl_entry *sasl = s->host[0] ? edit_sasl(s->host, s->port) : NULL;
 	char account[32];
+	GrafPtr old;
 
+	GetPort(&old);
 	d = GetNewDialog(SERVER_DLOG_ID, NULL, (WindowPtr)-1);
 	if (d == NULL)
 		return false;
@@ -632,6 +635,7 @@ server_edit(struct server_entry *s, bool is_new)
 	memset(srv_password, 0, sizeof(srv_password));
 	memset(srv_account_pw, 0, sizeof(srv_account_pw));
 	DisposeDialog(d);
+	SetPort(old);	/* back to Settings, for redrawing its list */
 	DisposeModalFilterUPP(filter);
 	return ok;
 }
