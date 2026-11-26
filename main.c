@@ -30,6 +30,7 @@
 #include "winpos.h"
 #include "userlist.h"
 #include "snapdrag.h"
+#include "fkeys.h"
 
 NMRec notification = { 0 };
 struct settings settings;
@@ -166,6 +167,8 @@ main(void)
 		case keyDown:
 		case autoKey:
 			key = event.message & charCodeMask;
+			if (event.what == keyDown && fkeys_key(&event))
+				break;		/* MacIRC: F1-F12 */
 			if ((event.modifiers & cmdKey) != 0 &&
 			  handle_menu(MenuKey(key)) == true)
 				break;
@@ -341,6 +344,8 @@ handle_menu(long menu_id)
 			break;
 		case FILE_MENU_QUIT_ID:
 			ret = true;
+			if (!irc_ask_farewell())
+				break;		/* MacIRC: cancelled */
 			remember_windows();
 			if (focusables_quit())
 				macirc_quit();

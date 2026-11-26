@@ -16,4 +16,7 @@ void userlist_changed(void);
 /* File > Settings' "Show the Users window" */
 void userlist_show(bool show);
 
+/* the person selected in the Users window, or NULL */
+const char *userlist_selected_nick(void);
+
 #endif

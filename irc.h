@@ -121,6 +121,10 @@ void irc_dealloc_connection(struct irc_connection *conn);
 void irc_process(struct irc_connection *conn);
 void irc_abort(struct irc_connection *conn);
 void irc_close(struct irc_connection *conn);
+/* MacIRC: the farewell message when quitting MacIRC (blank: Settings') */
+extern char irc_farewell[200];
+/* MacIRC: File > Quit's farewell question; false if cancelled */
+bool irc_ask_farewell(void);
 void irc_process_input(struct irc_connection *conn,
   struct irc_channel *channel, char *query_nick, char *input);
 void irc_part_channel(struct irc_connection *conn,

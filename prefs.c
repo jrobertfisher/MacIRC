@@ -393,7 +393,7 @@ show_tab(short tab)
 static bool
 tab_has_text(void)
 {
-	return ps.tab == TAB_USER || ps.tab == TAB_CTCP;
+	return ps.tab == TAB_USER || ps.tab == TAB_CTCP || ps.tab == TAB_KEYS;
 }
 
 static pascal Boolean
@@ -580,6 +580,9 @@ fill_items(void)
 	set_check(d, PI_TIMESTAMPS, t->timestamps);
 	set_check(d, PI_MIRC_COLORS, t->mirc_colors);
 	set_check(d, PI_NICK_COLORS, t->nick_colors);
+	set_check(d, PI_ASK_QUIT, t->ask_quit);
+	for (i = 0; i < NFKEYS; i++)
+		set_text(d, PI_FKEY_0 + 2 * i, t->fkeys[i]);
 
 	set_check(d, PI_SOUNDS, t->sounds);
 	for (i = 0; i < PREFS_NSOUNDS; i++)
@@ -623,6 +626,9 @@ read_items(void)
 	t->timestamps = get_check(d, PI_TIMESTAMPS);
 	t->mirc_colors = get_check(d, PI_MIRC_COLORS);
 	t->nick_colors = get_check(d, PI_NICK_COLORS);
+	t->ask_quit = get_check(d, PI_ASK_QUIT);
+	for (i = 0; i < NFKEYS; i++)
+		get_text(d, PI_FKEY_0 + 2 * i, t->fkeys[i], sizeof(t->fkeys[i]));
 
 	t->sounds = get_check(d, PI_SOUNDS);
 	for (i = 0; i < PREFS_NSOUNDS; i++)

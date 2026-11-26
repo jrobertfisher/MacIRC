@@ -223,4 +223,7 @@ size_t strlcpy(char *dst, const char *src, size_t dsize);
 char * strndup(const char *str, size_t maxlen);
 char * strsep(char **stringp, const char *delim);
 
+/* MacIRC: asks for a line of text; false if cancelled */
+bool ask_text(const char *title, const char *prompt, char *text, size_t len);
+
 #endif

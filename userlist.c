@@ -458,6 +458,15 @@ ul_idle(struct focusable *f, EventRecord *e)
 	}
 }
 
+/* the selected person's nick, or NULL */
+const char *
+userlist_selected_nick(void)
+{
+	if (ul.selected < 0 || ul.selected >= ul.count)
+		return NULL;
+	return ul.nicks[ul.selected];
+}
+
 /* runs a command as if typed in the channel's window */
 static void
 ul_command(const char *fmt, const char *nick)

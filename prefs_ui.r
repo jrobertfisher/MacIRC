@@ -58,6 +58,8 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 231, 300, 247, 482 }, StaticText { disabled, "Joins, parts and events" };
     { 262, 32, 280, 476 }, CheckBox { enabled, "Show mIRC colors and formatting" };
     { 280, 32, 298, 476 }, CheckBox { enabled, "Give each nick its own color" };
+    { 308, 20, 324, 476 }, StaticText { disabled, "Quitting" };
+    { 330, 32, 348, 476 }, CheckBox { enabled, "Ask for a farewell message when I quit" };
     { 48, 20, 66, 476 }, CheckBox { enabled, "Play sounds" };
     { 68, 38, 84, 476 }, StaticText { disabled, "Choosing a sound plays it. Your own sounds can go in \"MacIRC Sounds\"." };
     { 93, 32, 111, 210 }, CheckBox { enabled, "Private message" };
@@ -90,6 +92,32 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 168, 180, 184, 476 }, EditText { enabled, "" };
     { 190, 180, 206, 476 }, StaticText { disabled, "Blank: \"MacIRC 1.0 on a\" Mac" };
     { 218, 20, 236, 476 }, CheckBox { enabled, "Ignore floods (more than 4 requests in 10 seconds)" };
+    { 46, 20, 62, 476 }, StaticText { disabled, "Function keys: text to send, or commands" };
+    { 68, 24, 84, 54 }, StaticText { disabled, "F1:" };
+    { 68, 60, 84, 240 }, EditText { enabled, "" };
+    { 94, 24, 110, 54 }, StaticText { disabled, "F2:" };
+    { 94, 60, 110, 240 }, EditText { enabled, "" };
+    { 120, 24, 136, 54 }, StaticText { disabled, "F3:" };
+    { 120, 60, 136, 240 }, EditText { enabled, "" };
+    { 146, 24, 162, 54 }, StaticText { disabled, "F4:" };
+    { 146, 60, 162, 240 }, EditText { enabled, "" };
+    { 172, 24, 188, 54 }, StaticText { disabled, "F5:" };
+    { 172, 60, 188, 240 }, EditText { enabled, "" };
+    { 198, 24, 214, 54 }, StaticText { disabled, "F6:" };
+    { 198, 60, 214, 240 }, EditText { enabled, "" };
+    { 68, 254, 84, 284 }, StaticText { disabled, "F7:" };
+    { 68, 290, 84, 470 }, EditText { enabled, "" };
+    { 94, 254, 110, 284 }, StaticText { disabled, "F8:" };
+    { 94, 290, 110, 470 }, EditText { enabled, "" };
+    { 120, 254, 136, 284 }, StaticText { disabled, "F9:" };
+    { 120, 290, 136, 470 }, EditText { enabled, "" };
+    { 146, 254, 162, 284 }, StaticText { disabled, "F10:" };
+    { 146, 290, 162, 470 }, EditText { enabled, "" };
+    { 172, 254, 188, 284 }, StaticText { disabled, "F11:" };
+    { 172, 290, 188, 470 }, EditText { enabled, "" };
+    { 198, 254, 214, 284 }, StaticText { disabled, "F12:" };
+    { 198, 290, 214, 470 }, EditText { enabled, "" };
+    { 232, 24, 280, 476 }, StaticText { disabled, "Separate commands with ;   $nick is the person selected in the Users window, $chan the front channel.   e.g. /whois $nick" };
     { 31, 8, 364, 492 }, UserItem { disabled }
 } };
 

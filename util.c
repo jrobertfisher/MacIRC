@@ -2464,3 +2464,59 @@ vsnprintf(char *s, size_t size, const char *fmt, void *p)
 	return(n);
 }
 #endif /* Wallops' snprintf */
+
+/* MacIRC: asks for a line of text (DLOG 143: prompt ^0, field 4), with
+   text as the suggestion; false if cancelled */
+bool
+ask_text(const char *title, const char *prompt, char *text, size_t len)
+{
+	DialogPtr d;
+	short hit, type;
+	Handle h;
+	Rect r;
+	Str255 p;
+	ModalFilterUPP filter = NewModalFilterUPP(ModalDialogFilter);
+	bool ok = false;
+	size_t n;
+
+	n = strlen(prompt);
+	if (n > 255)
+		n = 255;
+	p[0] = n;
+	memcpy(p + 1, prompt, n);
+	ParamText(p, "\p", "\p", "\p");
+	d = GetNewDialog(143, NULL, (WindowPtr)-1);
+	if (d == NULL)
+		return false;
+	n = strlen(title);
+	p[0] = n;
+	memcpy(p + 1, title, n);
+	SetWTitle(d, p);
+	GetDialogItem(d, 4, &type, &h, &r);
+	n = strlen(text);
+	if (n > 255)
+		n = 255;
+	p[0] = n;
+	memcpy(p + 1, text, n);
+	SetDialogItemText(h, p);
+	SelectDialogItemText(d, 4, 0, 32767);
+	SetDialogDefaultItem(d, 1);
+	SetDialogCancelItem(d, 2);
+	ShowWindow(d);
+	for (;;) {
+		ModalDialog(filter, &hit);
+		if (hit == 2 || hit == -1)
+			break;
+		if (hit == 1) {
+			GetDialogItemText(h, p);
+			n = p[0] < len ? p[0] : len - 1;
+			memcpy(text, p + 1, n);
+			text[n] = '\0';
+			ok = true;
+			break;
+		}
+	}
+	DisposeDialog(d);
+	DisposeModalFilterUPP(filter);
+	return ok;
+}

@@ -23,6 +23,8 @@
 #define SETTINGS_FILE_CREATOR	'MIRC'
 
 #define MAX_SERVERS		20
+#include <stddef.h>
+#define NFKEYS		12
 #define MAX_SOUNDS		8	/* PREFS_NSOUNDS, prefs_ui.h */
 
 /* sound events (the Sounds tab's rows, in order) */
@@ -42,10 +44,11 @@ struct server_entry {
 
 /* the MacIRC Preferences file: this struct as it is in memory. A file of
    another version or size is ignored (MacIRC starts from Settings, with
-   the defaults) rather than misread. */
+   the defaults) rather than misread; a version 1 file is the part before
+   "Version 2", and the rest keeps its defaults. */
 struct settings {
 	short version;
-#define SETTINGS_VERSION	1
+#define SETTINGS_VERSION	2
 	/* Servers */
 	struct server_entry servers[MAX_SERVERS];
 	short nservers;
@@ -84,7 +87,11 @@ struct settings {
 	unsigned char ctcp_version, ctcp_ping, ctcp_time, ctcp_finger,
 	    ctcp_clientinfo, ctcp_flood;
 	char version_reply[100];	/* blank: "MacIRC 1.0 on a <Mac>" */
+	/* Version 2 */
+	unsigned char ask_quit;		/* File > Quit asks for a farewell */
+	char fkeys[NFKEYS][80];		/* F1-F12: text or commands */
 };
+#define SETTINGS_V1_SIZE	offsetof(struct settings, ask_quit)
 
 extern struct settings settings;
 

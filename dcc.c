@@ -38,7 +38,6 @@ size_t irc_printf(struct irc_connection *conn, const char *format, ...);
 #define ROW_H		34
 #define BTN_H		20
 #define LISTEN_SECS	300		/* how long a listen waits */
-#define ASK_NICK_DLOG	143
 
 enum { T_GET, T_SEND, T_CHAT_IN, T_CHAT_OUT };
 enum { S_OFFERED,		/* an offer to us, waiting to be accepted */
@@ -1074,44 +1073,13 @@ offer_chat(struct irc_connection *conn, const char *nick)
 static bool
 ask_nick(const char *prompt, char *nick, size_t len)
 {
-	DialogPtr d;
-	short hit, type;
-	Handle h;
-	Rect r;
-	Str255 p;
-	ModalFilterUPP filter = NewModalFilterUPP(ModalDialogFilter);
-	bool ok = false;
-
-	pstr(p, prompt);
-	ParamText(p, "\p", "\p", "\p");
-	d = GetNewDialog(ASK_NICK_DLOG, NULL, (WindowPtr)-1);
-	if (d == NULL)
-		return false;
-	GetDialogItem(d, 4, &type, &h, &r);
-	pstr(p, nick);
-	SetDialogItemText(h, p);
-	SelectDialogItemText(d, 4, 0, 32767);
-	SetDialogDefaultItem(d, 1);
-	SetDialogCancelItem(d, 2);
-	ShowWindow(d);
 	for (;;) {
-		ModalDialog(filter, &hit);
-		if (hit == 2 || hit == -1)
-			break;
-		if (hit == 1) {
-			GetDialogItemText(h, p);
-			if (p[0] == 0 || p[0] >= len)
-				continue;
-			memcpy(nick, p + 1, p[0]);
-			nick[p[0]] = '\0';
-			ok = strchr(nick, ' ') == NULL;
-			if (ok)
-				break;
-		}
+		if (!ask_text("DCC", prompt, nick, len))
+			return false;
+		if (nick[0] && strchr(nick, ' ') == NULL)
+			return true;
+		SysBeep(10);
 	}
-	DisposeDialog(d);
-	DisposeModalFilterUPP(filter);
-	return ok;
 }
 
 /* the front window's connection, and a nick to suggest (a private chat's

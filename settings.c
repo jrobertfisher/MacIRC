@@ -84,6 +84,13 @@ settings_defaults(struct settings *t)
 	t->col_priv = priv;
 	t->col_event = event;
 
+	t->ask_quit = 1;
+	strlcpy(t->fkeys[0], "/whois $nick", sizeof(t->fkeys[0]));
+	strlcpy(t->fkeys[1], "/query $nick", sizeof(t->fkeys[1]));
+	strlcpy(t->fkeys[2], "/ping $nick", sizeof(t->fkeys[2]));
+	strlcpy(t->fkeys[3], "/away", sizeof(t->fkeys[3]));
+	strlcpy(t->fkeys[4], "/back", sizeof(t->fkeys[4]));
+
 	t->sounds = 1;
 	for (n = 0; n < MAX_SOUNDS; n++)
 		t->sound_on[n] = (n == SND_PRIVMSG || n == SND_MENTION ||
@@ -193,8 +200,17 @@ settings_load(void)
 	FSClose(pb.ioParam.ioRefNum);
 
 	/* not this version's file: keep the defaults (MacIRC opens Settings) */
-	if (rlen != len || tsettings.version != SETTINGS_VERSION)
+	if (!(tsettings.version == SETTINGS_VERSION && rlen == len) &&
+	    !(tsettings.version == 1 && rlen == SETTINGS_V1_SIZE))
 		return false;
+	if (tsettings.version == 1) {
+		/* an older file: what's new keeps its defaults */
+		struct settings defaults;
+		settings_defaults(&defaults);
+		memcpy((char *)&tsettings + SETTINGS_V1_SIZE,
+		  (char *)&defaults + SETTINGS_V1_SIZE, len - SETTINGS_V1_SIZE);
+		tsettings.version = SETTINGS_VERSION;
+	}
 	
 	{
 		short i;

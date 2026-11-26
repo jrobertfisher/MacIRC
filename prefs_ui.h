@@ -6,11 +6,11 @@
 #define SERVER_DLOG_ID	141
 #define CONNECT2_DLOG_ID	142
 
-#define PREFS_NTABS	6
+#define PREFS_NTABS	7
 #define PREFS_NSOUNDS	8
 
-enum { TAB_SERVERS, TAB_USER, TAB_INTERFACE, TAB_SOUNDS, TAB_DCC, TAB_CTCP };
-static const char *prefs_tab_names[PREFS_NTABS] = { "Servers", "User", "Interface", "Sounds", "DCC", "CTCP" };
+enum { TAB_SERVERS, TAB_USER, TAB_INTERFACE, TAB_SOUNDS, TAB_DCC, TAB_CTCP, TAB_KEYS };
+static const char *prefs_tab_names[PREFS_NTABS] = { "Servers", "User", "Interface", "Sounds", "DCC", "CTCP", "Keys" };
 static const char *prefs_sound_events[PREFS_NSOUNDS] = { "Private message", "Your nick mentioned", "Someone joins", "Someone leaves", "Someone is kicked", "Mode change", "Invitation", "CTCP ping" };
 
 #define PI_SAVE	1
@@ -67,42 +67,70 @@ static const char *prefs_sound_events[PREFS_NSOUNDS] = { "Private message", "You
 #define PI_COL_EVENT_LABEL	52
 #define PI_MIRC_COLORS	53
 #define PI_NICK_COLORS	54
-#define PI_SOUNDS	55
-#define PI_SND_NOTE	56
-#define PI_SND_ON_0	57
-#define PI_SND_POP_0	58
-#define PI_SND_ON_1	59
-#define PI_SND_POP_1	60
-#define PI_SND_ON_2	61
-#define PI_SND_POP_2	62
-#define PI_SND_ON_3	63
-#define PI_SND_POP_3	64
-#define PI_SND_ON_4	65
-#define PI_SND_POP_4	66
-#define PI_SND_ON_5	67
-#define PI_SND_POP_5	68
-#define PI_SND_ON_6	69
-#define PI_SND_POP_6	70
-#define PI_SND_ON_7	71
-#define PI_SND_POP_7	72
-#define PI_DCC_PASSIVE	73
-#define PI_DCC_PASSIVE_NOTE	74
-#define PI_DCC_AUTO	75
-#define PI_DCC_FOLDER_NOTE	76
-#define PI_CTCP_HEAD	77
-#define PI_CTCP_VERSION	78
-#define PI_CTCP_PING	79
-#define PI_CTCP_TIME	80
-#define PI_CTCP_FINGER	81
-#define PI_CTCP_CLIENTINFO	82
-#define PI_VERSION_REPLY_LABEL	83
-#define PI_VERSION_REPLY	84
-#define PI_VERSION_NOTE	85
-#define PI_CTCP_FLOOD	86
-#define PI_PANEL	87
-#define PI_COUNT	87
+#define PI_QUIT_HEAD	55
+#define PI_ASK_QUIT	56
+#define PI_SOUNDS	57
+#define PI_SND_NOTE	58
+#define PI_SND_ON_0	59
+#define PI_SND_POP_0	60
+#define PI_SND_ON_1	61
+#define PI_SND_POP_1	62
+#define PI_SND_ON_2	63
+#define PI_SND_POP_2	64
+#define PI_SND_ON_3	65
+#define PI_SND_POP_3	66
+#define PI_SND_ON_4	67
+#define PI_SND_POP_4	68
+#define PI_SND_ON_5	69
+#define PI_SND_POP_5	70
+#define PI_SND_ON_6	71
+#define PI_SND_POP_6	72
+#define PI_SND_ON_7	73
+#define PI_SND_POP_7	74
+#define PI_DCC_PASSIVE	75
+#define PI_DCC_PASSIVE_NOTE	76
+#define PI_DCC_AUTO	77
+#define PI_DCC_FOLDER_NOTE	78
+#define PI_CTCP_HEAD	79
+#define PI_CTCP_VERSION	80
+#define PI_CTCP_PING	81
+#define PI_CTCP_TIME	82
+#define PI_CTCP_FINGER	83
+#define PI_CTCP_CLIENTINFO	84
+#define PI_VERSION_REPLY_LABEL	85
+#define PI_VERSION_REPLY	86
+#define PI_VERSION_NOTE	87
+#define PI_CTCP_FLOOD	88
+#define PI_KEYS_HEAD	89
+#define PI_FKEY_0_LABEL	90
+#define PI_FKEY_0	91
+#define PI_FKEY_1_LABEL	92
+#define PI_FKEY_1	93
+#define PI_FKEY_2_LABEL	94
+#define PI_FKEY_2	95
+#define PI_FKEY_3_LABEL	96
+#define PI_FKEY_3	97
+#define PI_FKEY_4_LABEL	98
+#define PI_FKEY_4	99
+#define PI_FKEY_5_LABEL	100
+#define PI_FKEY_5	101
+#define PI_FKEY_6_LABEL	102
+#define PI_FKEY_6	103
+#define PI_FKEY_7_LABEL	104
+#define PI_FKEY_7	105
+#define PI_FKEY_8_LABEL	106
+#define PI_FKEY_8	107
+#define PI_FKEY_9_LABEL	108
+#define PI_FKEY_9	109
+#define PI_FKEY_10_LABEL	110
+#define PI_FKEY_10	111
+#define PI_FKEY_11_LABEL	112
+#define PI_FKEY_11	113
+#define PI_KEYS_NOTE	114
+#define PI_PANEL	115
+#define PI_COUNT	115
 /* each item's tab, or -1 for every tab */
-static const signed char prefs_item_tab[PI_COUNT + 1] = { -1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, -1 };
+static const signed char prefs_item_tab[PI_COUNT + 1] = { -1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, -1 };
 
 #define SI_OK	1
 #define SI_CANCEL	2

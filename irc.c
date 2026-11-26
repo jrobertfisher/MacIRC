@@ -1855,10 +1855,9 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		str++;
 		arg0 = strsep(&str, " ");
 
-		if (conn && conn->state == IRC_STATE_CONNECTED) {
-			irc_quit_with_message(conn, str);
-			conn->state = IRC_STATE_DEAD;
-		}
+		/* MacIRC: /quit [message] says goodbye on every connection */
+		if (str && *str)
+			strlcpy(irc_farewell, str, sizeof(irc_farewell));
 		remember_windows();
 		if (focusables_quit())
 			macirc_quit();
@@ -2215,9 +2214,15 @@ irc_run_autoexec(struct irc_connection *conn)
 	}
 }
 
+/* MacIRC: the farewell message for quitting MacIRC (File > Quit or
+   /quit), for every connection */
+char irc_farewell[200];
+
 void
 irc_quit_with_message(struct irc_connection *conn, char *str)
 {
+	if (str == NULL && irc_farewell[0])
+		str = irc_farewell;
 	if (str == NULL && settings.quit_msg[0])
 		str = settings.quit_msg;	/* MacIRC: File > Settings */
 	if (str)
@@ -2225,6 +2230,29 @@ irc_quit_with_message(struct irc_connection *conn, char *str)
 	else
 		irc_printf(conn, "QUIT :%s %s on a %s\r\n",
 		  PROGRAM_NAME, get_version(false), gestalt_machine_type());
+}
+
+bool
+irc_ask_farewell(void)
+{
+	struct irc_connection *conn;
+	char text[sizeof(irc_farewell)];
+	bool connected = false;
+
+	SLIST_FOREACH(conn, &irc_connections_list, list)
+		if (conn->state == IRC_STATE_CONNECTED)
+			connected = true;
+	if (!settings.ask_quit || !connected)
+		return true;
+	if (settings.quit_msg[0])
+		strlcpy(text, settings.quit_msg, sizeof(text));
+	else
+		snprintf(text, sizeof(text), "%s %s on a %s", PROGRAM_NAME,
+		  get_version(false), gestalt_machine_type());
+	if (!ask_text("Quit", "Farewell message:", text, sizeof(text)))
+		return false;
+	strlcpy(irc_farewell, text[0] ? text : " ", sizeof(irc_farewell));
+	return true;
 }
 
 void

@@ -8,7 +8,7 @@ Run from the source folder: python3 tools/make_prefs_ui.py
 W, H = 500, 404          # the Settings window
 TOP = 40                 # where a tab's items start
 
-TABS = ['Servers', 'User', 'Interface', 'Sounds', 'DCC', 'CTCP']
+TABS = ['Servers', 'User', 'Interface', 'Sounds', 'DCC', 'CTCP', 'Keys']
 
 SOUND_EVENTS = ['Private message', 'Your nick mentioned', 'Someone joins',
                 'Someone leaves', 'Someone is kicked', 'Mode change',
@@ -97,6 +97,9 @@ add('MIRC_COLORS', t, 'CheckBox', (TOP + 222, 32, TOP + 240, W - 24),
     'Show mIRC colors and formatting')
 add('NICK_COLORS', t, 'CheckBox', (TOP + 240, 32, TOP + 258, W - 24),
     'Give each nick its own color')
+heading('QUIT_HEAD', t, TOP + 268, 'Quitting')
+add('ASK_QUIT', t, 'CheckBox', (TOP + 290, 32, TOP + 308, W - 24),
+    'Ask for a farewell message when I quit')
 
 # --- Sounds
 t = 'Sounds'
@@ -137,6 +140,18 @@ add('VERSION_NOTE', t, 'StaticText', (TOP + 150, 180, TOP + 166, W - 24),
     'Blank: "MacIRC 1.0 on a" Mac')
 add('CTCP_FLOOD', t, 'CheckBox', (TOP + 178, 20, TOP + 196, W - 24),
     'Ignore floods (more than 4 requests in 10 seconds)')
+
+# --- Keys (F1-F12)
+t = 'Keys'
+heading('KEYS_HEAD', t, TOP + 6, 'Function keys: text to send, or commands')
+for i in range(12):
+    col, row = i // 6, i % 6
+    x, y = 24 + col * 230, TOP + 28 + row * 26
+    add('FKEY_%d_LABEL' % i, t, 'StaticText', (y, x, y + 16, x + 30), 'F%d:' % (i + 1))
+    add('FKEY_%d' % i, t, 'EditText', (y, x + 36, y + 16, x + 216))
+add('KEYS_NOTE', t, 'StaticText', (TOP + 192, 24, TOP + 240, W - 24),
+    'Separate commands with ;   $nick is the person selected in the Users '
+    'window, $chan the front channel.   e.g. /whois $nick')
 
 # the panel's frame: last, so clicks find the items drawn on it first
 add('PANEL', None, 'UserItemOff', (31, 8, H - 40, W - 8))
