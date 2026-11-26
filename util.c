@@ -1475,9 +1475,15 @@ gestalt_machine_type(void)
 	pname[0] = 0;
 	GetIndString(pname, kMachineNameStrID, (short)resp);
 	if (pname[0] > 0) {
-		memcpy(name, pname + 1, pname[0]);
-		name[pname[0]] = '\0';
-		return name;
+		short n = pname[0];
+		/* some entries are padded with spaces */
+		while (n > 0 && (pname[n] == ' ' || pname[n] == '\0'))
+			n--;
+		if (n > 0) {
+			memcpy(name, pname + 1, n);
+			name[n] = '\0';
+			return name;
+		}
 	}
 	switch (resp) {
 	case gestaltClassic:
