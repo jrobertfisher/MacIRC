@@ -358,7 +358,7 @@ conns_init(void)
 	cw.focusable = xmalloczero(sizeof(struct focusable));
 	if (cw.focusable == NULL)
 		return;
-	SetRect(&bounds, 80, 100, 460, 260);
+	center_in_screen(380, 160, true, &bounds);	/* the first time */
 	winpos_get("connections", &bounds);
 	{
 		long qd;

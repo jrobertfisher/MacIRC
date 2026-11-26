@@ -1572,7 +1572,12 @@ dcc_init(void)
 	dw.focusable = xmalloczero(sizeof(struct focusable));
 	if (dw.focusable == NULL || io_buf == NULL)
 		return;
-	SetRect(&bounds, 60, 80, 560, 300);
+	/* the first time: bottom right, just above the Input Line */
+	bounds = screenBits.bounds;
+	bounds.right -= 6;
+	bounds.left = bounds.right - 420;
+	bounds.bottom -= 34 + 46 + 28;	/* Control Strip, Input Line */
+	bounds.top = bounds.bottom - 140;
 	winpos_get("dcc", &bounds);		/* where it was */
 	dw.win = NewWindow(0L, &bounds, "\pDCC Transfers", false,
 	  documentProc, (WindowPtr)-1L, true, 0);
