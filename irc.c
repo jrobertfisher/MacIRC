@@ -1455,6 +1455,7 @@ irc_process_server(struct irc_connection *conn)
 		/* end of MOTD (or no MOTD) */
 		if (!conn->did_autojoin) {
 			conn->did_autojoin = true;
+			oper_autologin(conn);	/* MacIRC: Admin > Server Operator */
 			if (conn->channel_autojoin && conn->channel_autojoin[0])
 				irc_printf(conn, "JOIN %s\r\n", conn->channel_autojoin);
 			irc_run_autoexec(conn);

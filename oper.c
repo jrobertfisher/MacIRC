@@ -23,12 +23,13 @@ enum {
 	OP_PASS, OP_LOGIN, OP_TARGET_LABEL, OP_TARGET, OP_REASON_LABEL,
 	OP_REASON, OP_MINUTES_LABEL, OP_MINUTES, OP_MINUTES_NOTE,
 	OP_KILL, OP_KLINE, OP_GLINE, OP_UNKLINE, OP_WALLOPS_LABEL,
-	OP_WALLOPS, OP_SEND_WALLOPS, OP_SNOTICE, OP_REHASH
+	OP_WALLOPS, OP_SEND_WALLOPS, OP_SNOTICE, OP_REHASH, OP_REMEMBER,
+	OP_AUTO
 };
 
 static DialogPtr op_dlg;
 static struct irc_connection *op_conn;
-static char op_password[64];
+static char op_password[32];
 static char op_name[32];	/* remembered while MacIRC runs */
 
 static Handle
@@ -116,6 +117,55 @@ op_filter(DialogPtr d, EventRecord *e, short *hit)
 	return PasswordDialogFieldFilter(d, e, hit);
 }
 
+static void
+set_check(short n, bool on)
+{
+	SetControlValue((ControlHandle)item_handle(n), on ? 1 : 0);
+}
+
+static bool
+get_check(short n)
+{
+	return GetControlValue((ControlHandle)item_handle(n)) != 0;
+}
+
+/* saves this server's login (Settings' file) */
+static void
+remember(bool autologin)
+{
+	struct oper_entry *e = settings_find_oper(op_conn->hostname);
+	short i;
+
+	if (e == NULL) {
+		for (i = 0; i < MAX_OPERS && settings.opers[i].host[0]; i++)
+			;
+		if (i == MAX_OPERS) {
+			/* full: the oldest goes */
+			memmove(&settings.opers[0], &settings.opers[1],
+			  (MAX_OPERS - 1) * sizeof(settings.opers[0]));
+			i = MAX_OPERS - 1;
+		}
+		e = &settings.opers[i];
+		memset(e, 0, sizeof(*e));
+		strlcpy(e->host, op_conn->hostname, sizeof(e->host));
+	}
+	strlcpy(e->name, op_name, sizeof(e->name));
+	strlcpy(e->password, op_password, sizeof(e->password));
+	e->autologin = autologin;
+	settings_save(&settings);
+}
+
+static void
+forget(void)
+{
+	struct oper_entry *e = settings_find_oper(op_conn->hostname);
+
+	if (e == NULL)
+		return;
+	memset(e, 0, sizeof(*e));
+	settings_save(&settings);
+}
+
 /* a K-line or G-line: [minutes] mask :reason */
 static void
 ban(const char *cmd, const char *target, const char *reason,
@@ -146,6 +196,7 @@ oper_show(void)
 	short hit;
 	char target[100], reason[200], minutes[12], text[400];
 	const char *nick;
+	struct oper_entry *saved;
 
 	if (c == NULL || (tab = c->current_tab) == NULL || tab->conn == NULL ||
 	  tab->conn->state != IRC_STATE_CONNECTED) {
@@ -160,7 +211,13 @@ oper_show(void)
 		return;
 	SetPort(op_dlg);
 	status();
+	saved = settings_find_oper(op_conn->hostname);
+	if (saved)
+		strlcpy(op_name, saved->name, sizeof(op_name));
 	set_text(OP_NAME, op_name[0] ? op_name : op_conn->nick);
+	set_check(OP_REMEMBER, saved != NULL);
+	set_check(OP_AUTO, saved && saved->autologin);
+	HiliteControl((ControlHandle)item_handle(OP_AUTO), saved ? 0 : 255);
 	if ((nick = userlist_selected_nick()))
 		set_text(OP_TARGET, nick);
 	/* as Settings > Servers asks for at connecting */
@@ -168,6 +225,15 @@ oper_show(void)
 	  settings.mode_snotice != 0);
 	PasswordDialogFieldFilterSetup(OP_PASS, op_password,
 	  sizeof(op_password));
+	if (saved && saved->password[0]) {
+		/* the saved password, shown as bullets */
+		char dots[sizeof(op_password)];
+		size_t n = strlen(saved->password);
+		strlcpy(op_password, saved->password, sizeof(op_password));
+		memset(dots, '\xA5', n);
+		dots[n] = '\0';
+		set_text(OP_PASS, dots);
+	}
 	SelectDialogItemText(op_dlg, op_conn->oper ? OP_TARGET : OP_PASS, 0,
 	  32767);
 	ShowWindow(op_dlg);
@@ -184,11 +250,30 @@ oper_show(void)
 		switch (hit) {
 		case OP_LOGIN:
 			get_text(OP_NAME, op_name, sizeof(op_name));
-			if (op_name[0] && op_password[0])
+			if (op_name[0] && op_password[0]) {
 				irc_printf(op_conn, "OPER %s %s\r\n", op_name,
 				  op_password);
-			else
+				if (get_check(OP_REMEMBER))
+					remember(get_check(OP_AUTO));
+			} else
 				SysBeep(10);
+			break;
+		case OP_REMEMBER:
+			set_check(OP_REMEMBER, !get_check(OP_REMEMBER));
+			HiliteControl((ControlHandle)item_handle(OP_AUTO),
+			  get_check(OP_REMEMBER) ? 0 : 255);
+			if (!get_check(OP_REMEMBER)) {
+				set_check(OP_AUTO, false);
+				forget();
+			} else if (op_name[0] && op_password[0])
+				remember(get_check(OP_AUTO));
+			break;
+		case OP_AUTO:
+			set_check(OP_AUTO, !get_check(OP_AUTO));
+			if ((saved = settings_find_oper(op_conn->hostname))) {
+				saved->autologin = get_check(OP_AUTO);
+				settings_save(&settings);
+			}
 			break;
 		case OP_KILL:
 			if (target[0] == '\0' || strchr(target, '@')) {
@@ -242,4 +327,13 @@ oper_show(void)
 	DisposeDialog(op_dlg);
 	op_dlg = NULL;
 	SetPort(old_port);
+}
+
+void
+oper_autologin(struct irc_connection *conn)
+{
+	struct oper_entry *e = settings_find_oper(conn->hostname);
+
+	if (e && e->autologin && e->name[0] && e->password[0])
+		irc_printf(conn, "OPER %s %s\r\n", e->name, e->password);
 }

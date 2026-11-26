@@ -200,24 +200,17 @@ settings_load(void)
 	FSClose(pb.ioParam.ioRefNum);
 
 	/* not this version's file: keep the defaults (MacIRC opens Settings) */
-	if (!(tsettings.version == SETTINGS_VERSION && rlen == len) &&
-	    !(tsettings.version == 1 && rlen == SETTINGS_V1_SIZE))
+	if (rlen != len || tsettings.version != SETTINGS_VERSION)
 		return false;
-	if (tsettings.version == 1) {
-		/* an older file: what's new keeps its defaults */
-		struct settings defaults;
-		settings_defaults(&defaults);
-		memcpy((char *)&tsettings + offsetof(struct settings, ask_quit),
-		  (char *)&defaults + offsetof(struct settings, ask_quit),
-		  len - offsetof(struct settings, ask_quit));
-		tsettings.version = SETTINGS_VERSION;
-	}
 	
 	{
 		short i;
 		for (i = 0; i < MAX_SERVERS; i++)
 			scramble(tsettings.servers[i].password,
 			  sizeof(tsettings.servers[i].password), false);
+		for (i = 0; i < MAX_OPERS; i++)
+			scramble(tsettings.opers[i].password,
+			  sizeof(tsettings.opers[i].password), false);
 	}
 	settings = tsettings;
 	return true;
@@ -278,6 +271,9 @@ settings_save(struct settings *tsettings)
 		for (i = 0; i < MAX_SERVERS; i++)
 			scramble(out.servers[i].password,
 			  sizeof(out.servers[i].password), true);
+		for (i = 0; i < MAX_OPERS; i++)
+			scramble(out.opers[i].password,
+			  sizeof(out.opers[i].password), true);
 		FSWrite(pb.ioParam.ioRefNum, &len, &out);
 		memset(&out, 0, sizeof(out));
 	}
@@ -289,3 +285,15 @@ create_failed:
 	panic("Failed creating preferences file %s: %d", PtoCstr(fn), error);
 }
 
+
+struct oper_entry *
+settings_find_oper(const char *host)
+{
+	short i;
+
+	for (i = 0; i < MAX_OPERS; i++)
+		if (settings.opers[i].host[0] &&
+		  strcasecmp(settings.opers[i].host, host) == 0)
+			return &settings.opers[i];
+	return NULL;
+}

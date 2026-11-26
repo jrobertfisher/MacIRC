@@ -42,13 +42,22 @@ struct server_entry {
 	char channels[64];		/* joined after connecting, e.g. "#mac,#retro" */
 };
 
+/* a server operator login, remembered for a server (Admin > Server
+   Operator); the password is scrambled in the file, as servers' are */
+#define MAX_OPERS	8
+struct oper_entry {
+	char host[64];			/* blank: unused */
+	char name[32];
+	char password[32];
+	unsigned char autologin;	/* log in on connecting */
+};
+
 /* the MacIRC Preferences file: this struct as it is in memory. A file of
    another version or size is ignored (MacIRC starts from Settings, with
-   the defaults) rather than misread; a version 1 file is the part before
-   "Version 2", and the rest keeps its defaults. */
+   the defaults) rather than misread. */
 struct settings {
 	short version;
-#define SETTINGS_VERSION	2
+#define SETTINGS_VERSION	1
 	/* Servers */
 	struct server_entry servers[MAX_SERVERS];
 	short nservers;
@@ -57,6 +66,7 @@ struct settings {
 	unsigned char mode_invisible;	/* +i */
 	unsigned char mode_wallops;	/* +w */
 	unsigned char mode_snotice;	/* +s */
+	struct oper_entry opers[MAX_OPERS];	/* Admin > Server Operator */
 	/* User */
 	char nick[32];
 	char alt_nick[32];		/* tried when nick is taken */
@@ -76,6 +86,7 @@ struct settings {
 	char font_name[32];		/* blank: Geneva */
 	short font_size;
 	RGBColor col_own, col_other, col_priv, col_event;
+	unsigned char ask_quit;		/* File > Quit asks for a farewell */
 	/* Sounds */
 	unsigned char sounds;		/* play sounds at all */
 	unsigned char sound_on[MAX_SOUNDS];
@@ -87,13 +98,12 @@ struct settings {
 	unsigned char ctcp_version, ctcp_ping, ctcp_time, ctcp_finger,
 	    ctcp_clientinfo, ctcp_flood;
 	char version_reply[100];	/* blank: "MacIRC 1.0 on a <Mac>" */
-	/* Version 2 */
-	unsigned char ask_quit;		/* File > Quit asks for a farewell */
+	/* Keys */
 	char fkeys[NFKEYS][80];		/* F1-F12: text or commands */
 };
-/* version 1's size: up to "Version 2", rounded to even as the compiler
-   rounded the whole struct */
-#define SETTINGS_V1_SIZE	((offsetof(struct settings, ask_quit) + 1) & ~1)
+
+/* the saved operator login for host, or NULL */
+struct oper_entry *settings_find_oper(const char *host);
 
 extern struct settings settings;
 

@@ -152,33 +152,35 @@ resource 'DITL' (144, "CHANADMIN_DITL") { {
 
 /* Admin > Server Operator (oper.c) */
 resource 'DLOG' (145, "OPER") {
-    { 0, 0, 330, 440 }, movableDBoxProc, invisible, noGoAway, 0, 145,
+    { 0, 0, 366, 440 }, movableDBoxProc, invisible, noGoAway, 0, 145,
     "Server Operator", alertPositionMainScreen
 };
 resource 'DITL' (145, "OPER_DITL") { {
-    { 300, 352, 320, 424 }, Button { enabled, "Close" };
+    { 336, 352, 356, 424 }, Button { enabled, "Close" };
     { 12, 16, 28, 424 }, StaticText { disabled, "^0" };
     { 38, 16, 54, 100 }, StaticText { disabled, "Name:" };
     { 38, 104, 54, 220 }, EditText { enabled, "" };
     { 62, 16, 78, 100 }, StaticText { disabled, "Password:" };
     { 62, 104, 78, 220 }, EditText { enabled, "" };
-    { 48, 236, 68, 330 }, Button { enabled, "Log In" };
-    { 96, 16, 112, 100 }, StaticText { disabled, "Nick or mask:" };
-    { 96, 104, 112, 424 }, EditText { enabled, "" };
-    { 120, 16, 136, 100 }, StaticText { disabled, "Reason:" };
-    { 120, 104, 136, 424 }, EditText { enabled, "" };
-    { 144, 16, 160, 100 }, StaticText { disabled, "Minutes:" };
-    { 144, 104, 160, 150 }, EditText { enabled, "" };
-    { 144, 158, 160, 424 }, StaticText { disabled, "for K-lines and G-lines (blank: no limit)" };
-    { 170, 104, 190, 174 }, Button { enabled, "Kill" };
-    { 170, 182, 190, 252 }, Button { enabled, "K-line" };
-    { 170, 260, 190, 330 }, Button { enabled, "G-line" };
-    { 170, 338, 190, 424 }, Button { enabled, "Unban" };
-    { 212, 16, 228, 100 }, StaticText { disabled, "Wallops:" };
-    { 212, 104, 228, 424 }, EditText { enabled, "" };
-    { 236, 104, 256, 214 }, Button { enabled, "Send Wallops" };
-    { 266, 16, 284, 300 }, CheckBox { enabled, "Receive server notices (+s)" };
-    { 300, 16, 320, 100 }, Button { enabled, "Rehash" }
+    { 60, 236, 80, 330 }, Button { enabled, "Log In" };
+    { 132, 16, 148, 100 }, StaticText { disabled, "Nick or mask:" };
+    { 132, 104, 148, 424 }, EditText { enabled, "" };
+    { 156, 16, 172, 100 }, StaticText { disabled, "Reason:" };
+    { 156, 104, 172, 424 }, EditText { enabled, "" };
+    { 180, 16, 196, 100 }, StaticText { disabled, "Minutes:" };
+    { 180, 104, 196, 150 }, EditText { enabled, "" };
+    { 180, 158, 196, 424 }, StaticText { disabled, "for K-lines and G-lines (blank: no limit)" };
+    { 206, 104, 226, 174 }, Button { enabled, "Kill" };
+    { 206, 182, 226, 252 }, Button { enabled, "K-line" };
+    { 206, 260, 226, 330 }, Button { enabled, "G-line" };
+    { 206, 338, 226, 424 }, Button { enabled, "Unban" };
+    { 248, 16, 264, 100 }, StaticText { disabled, "Wallops:" };
+    { 248, 104, 264, 424 }, EditText { enabled, "" };
+    { 272, 104, 292, 214 }, Button { enabled, "Send Wallops" };
+    { 302, 16, 320, 300 }, CheckBox { enabled, "Receive server notices (+s)" };
+    { 336, 16, 356, 100 }, Button { enabled, "Rehash" };
+    { 86, 102, 104, 424 }, CheckBox { enabled, "Remember on this Mac" };
+    { 104, 102, 122, 424 }, CheckBox { enabled, "Log in automatically when I connect" }
 } };
 
 /* certificate questions (irc.c). 300: a new server, Yes is the default.
