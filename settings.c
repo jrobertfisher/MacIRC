@@ -207,8 +207,9 @@ settings_load(void)
 		/* an older file: what's new keeps its defaults */
 		struct settings defaults;
 		settings_defaults(&defaults);
-		memcpy((char *)&tsettings + SETTINGS_V1_SIZE,
-		  (char *)&defaults + SETTINGS_V1_SIZE, len - SETTINGS_V1_SIZE);
+		memcpy((char *)&tsettings + offsetof(struct settings, ask_quit),
+		  (char *)&defaults + offsetof(struct settings, ask_quit),
+		  len - offsetof(struct settings, ask_quit));
 		tsettings.version = SETTINGS_VERSION;
 	}
 	

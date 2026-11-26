@@ -91,7 +91,9 @@ struct settings {
 	unsigned char ask_quit;		/* File > Quit asks for a farewell */
 	char fkeys[NFKEYS][80];		/* F1-F12: text or commands */
 };
-#define SETTINGS_V1_SIZE	offsetof(struct settings, ask_quit)
+/* version 1's size: up to "Version 2", rounded to even as the compiler
+   rounded the whole struct */
+#define SETTINGS_V1_SIZE	((offsetof(struct settings, ask_quit) + 1) & ~1)
 
 extern struct settings settings;
 
