@@ -29,15 +29,15 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 146, 180, 162, 476 }, EditText { enabled, "" };
     { 176, 24, 192, 476 }, StaticText { disabled, "Commands to run after connecting:" };
     { 196, 40, 212, 476 }, EditText { enabled, "" };
-    { 218, 40, 234, 476 }, StaticText { disabled, "Separate with ;   e.g. /join #mac; /away Busy" };
-    { 244, 20, 260, 476 }, StaticText { disabled, "Messages" };
-    { 266, 24, 282, 174 }, StaticText { disabled, "Quit message:" };
-    { 266, 180, 282, 476 }, EditText { enabled, "" };
-    { 292, 24, 308, 174 }, StaticText { disabled, "Away message:" };
-    { 292, 180, 308, 476 }, EditText { enabled, "" };
-    { 318, 24, 334, 174 }, StaticText { disabled, "Finger reply:" };
-    { 318, 180, 334, 476 }, EditText { enabled, "" };
-    { 340, 180, 356, 476 }, StaticText { disabled, "Blank quit message: \"MacIRC 1.0 on a\" Mac" };
+    { 224, 40, 240, 476 }, StaticText { disabled, "Separate with ;   e.g. /join #mac; /away Busy" };
+    { 248, 20, 264, 476 }, StaticText { disabled, "Messages" };
+    { 270, 24, 286, 174 }, StaticText { disabled, "Quit message:" };
+    { 270, 180, 286, 476 }, EditText { enabled, "" };
+    { 296, 24, 312, 174 }, StaticText { disabled, "Away message:" };
+    { 296, 180, 312, 476 }, EditText { enabled, "" };
+    { 322, 24, 338, 174 }, StaticText { disabled, "Finger reply:" };
+    { 322, 180, 338, 476 }, EditText { enabled, "" };
+    { 350, 180, 366, 476 }, StaticText { disabled, "Blank quit message: \"MacIRC 1.0 on a\" Mac" };
     { 46, 20, 62, 476 }, StaticText { disabled, "Windows" };
     { 66, 32, 84, 250 }, CheckBox { enabled, "Open channels in tabs" };
     { 84, 32, 102, 250 }, CheckBox { enabled, "Show the Users window" };
@@ -88,8 +88,8 @@ resource 'DITL' (140, "PREFS_DITL") { {
     { 138, 32, 156, 476 }, CheckBox { enabled, "CLIENTINFO: which requests I answer" };
     { 168, 24, 184, 174 }, StaticText { disabled, "Version reply:" };
     { 168, 180, 184, 476 }, EditText { enabled, "" };
-    { 190, 180, 206, 476 }, StaticText { disabled, "Blank: \"MacIRC 1.0 on a\" Mac" };
-    { 220, 20, 238, 476 }, CheckBox { enabled, "Ignore floods (more than 4 requests in 10 seconds)" };
+    { 196, 180, 212, 476 }, StaticText { disabled, "Blank: \"MacIRC 1.0 on a\" Mac" };
+    { 224, 20, 242, 476 }, CheckBox { enabled, "Ignore floods (more than 4 requests in 10 seconds)" };
     { 31, 8, 364, 492 }, UserItem { disabled }
 } };
 
