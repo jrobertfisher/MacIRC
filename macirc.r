@@ -9,7 +9,7 @@
 #include "Finder.r"
 #include "MacTypes.r"
 
-#define MACIRC_VERSION "1.0.1"
+#define MACIRC_VERSION "1.0.2"
 
 /* ---------------------------------------------------------------- menus */
 
@@ -211,7 +211,7 @@ resource 'DITL' (301) { {
 /* --------------------------------------------- application information */
 
 resource 'vers' (1) {
-    0x01, 0x01, release, 0x00, verUS, MACIRC_VERSION,
+    0x01, 0x02, release, 0x00, verUS, MACIRC_VERSION,
     MACIRC_VERSION ", IRC client for MacOS 7+"
 };
 
@@ -219,7 +219,7 @@ resource 'BNDL' (128) {
     'MIRC', 0, { 'ICN#', { 0, 128 }; 'FREF', { 0, 128 } }
 };
 resource 'FREF' (128) { 'APPL', 0, "" };
-data 'MIRC' (0, "Owner resource") { $"0D" "Mac#IRC 1.0.1" };
+data 'MIRC' (0, "Owner resource") { $"0D" "Mac#IRC 1.0.2" };
 
 resource 'SIZE' (-1) {
     reserved, acceptSuspendResumeEvents, reserved, canBackground,

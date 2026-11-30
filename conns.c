@@ -84,8 +84,15 @@ describe(struct irc_connection *c, char *l1, char *l2, size_t len)
 	case IRC_STATE_TLS_HANDSHAKE:
 		snprintf(l2, len, "Starting a secure connection...");
 		break;
+	case IRC_STATE_CONNECTING:	/* MacIRC */
+		snprintf(l2, len, "Connecting...");
+		break;
+	case IRC_STATE_RESOLVING:
+		snprintf(l2, len, "Looking up the server...");
+		break;
 	default:
-		snprintf(l2, len, "Disconnected");
+		snprintf(l2, len, c->reconnect_at ?
+		  "Disconnected, will reconnect" : "Disconnected");
 	}
 }
 
@@ -114,6 +121,8 @@ draw_rows(void)
 	RGBColor black = { 0, 0, 0 }, grey = { 0x6666, 0x6666, 0x6666 },
 	    green = { 0x0000, 0x8888, 0x0000 }, amber = { 0xCCCC, 0x8888, 0 },
 	    red = { 0xBBBB, 0, 0 }, *dot;
+	RGBColor white = { 0xFFFF, 0xFFFF, 0xFFFF },
+	    light = { 0xCCCC, 0xCCCC, 0xCCCC }, *ink, *ink2;
 
 	EraseRect(&lr);
 	TextFont(geneva);
@@ -125,6 +134,8 @@ draw_rows(void)
 		if (r.top >= lr.bottom)
 			break;
 		describe(c, l1, l2, sizeof(l1));
+		ink = &black;
+		ink2 = &grey;
 		if (n == cw.selected && cw.color) {
 			/* the highlight color from the Appearance control panel */
 			RGBColor sel;
@@ -132,10 +143,16 @@ draw_rows(void)
 			RGBForeColor(&sel);
 			PaintRect(&r);
 			RGBForeColor(&black);
+			/* light text on a dark highlight, so the row stays readable */
+			if ((long)sel.red * 3 + (long)sel.green * 6 + sel.blue <
+			  10L * 0x8000) {
+				ink = &white;
+				ink2 = &light;
+			}
 		}
 		/* a status light: green connected, amber on the way, red not */
 		dot = c->state == IRC_STATE_CONNECTED ? &green :
-		  c->state >= IRC_STATE_TLS_HANDSHAKE ? &amber : &red;
+		  c->state > IRC_STATE_DEAD ? &amber : &red;
 		{
 			Rect d;
 			SetRect(&d, r.left + 8, r.top + 11, r.left + 18,
@@ -146,10 +163,11 @@ draw_rows(void)
 			FrameOval(&d);
 		}
 		TextFace(bold);
+		RGBForeColor(ink);
 		MoveTo(r.left + 26, r.top + 13);
 		DrawText(l1, 0, strlen(l1));
 		TextFace(0);
-		RGBForeColor(&grey);
+		RGBForeColor(ink2);
 		MoveTo(r.left + 26, r.top + 26);
 		DrawText(l2, 0, strlen(l2));
 		RGBForeColor(&black);
@@ -172,7 +190,7 @@ cw_buttons(void)
 	struct irc_connection *c = cw.selected >= 0 ? row(cw.selected) : NULL;
 
 	HiliteControl(cw.disconnect,
-	  c && c->state == IRC_STATE_CONNECTED ? 0 : 255);
+	  c && (c->state > IRC_STATE_DEAD || c->reconnect_at) ? 0 : 255);
 	HiliteControl(cw.reconnect, c ? 0 : 255);
 	HiliteControl(cw.show, c ? 0 : 255);
 }

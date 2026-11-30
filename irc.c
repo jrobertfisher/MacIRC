@@ -340,6 +340,136 @@ irc_tls_continue(struct irc_connection *conn)
 	conn->state = IRC_STATE_UNREGISTERED;
 }
 
+/* MacIRC: the TCP connection is open: log in, or start TLS first */
+static void
+irc_connected(struct irc_connection *conn)
+{
+	char ip_str[] = "255.255.255.255";
+
+	long2ip(conn->ip, ip_str);
+	chatter_printf(conn->chatter, conn, NULL,
+	  "$B***$0 Connected to $B%s$0 (%s) port $B%d$0", conn->hostname,
+	  ip_str, conn->port);
+	
+	conn->state = IRC_STATE_UNREGISTERED;
+
+	if (conn->use_tls) {
+		short r;
+		if (!irc_tls_cpu_ok()) {
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* Secure connections need a 68020 or later$0");
+			conn->state = IRC_STATE_DEAD;
+			return;
+		}
+		conn->tls = xmalloczero(sizeof(struct irc_tls));
+		if (conn->tls == NULL ||
+		  (r = tls_begin(conn->tls, conn->hostname, TLS_KX_AUTO,
+		  irc_tls_send, irc_tls_recv, conn)) != 0) {
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* Couldn't start TLS$0");
+			conn->state = IRC_STATE_DEAD;
+			return;
+		}
+		conn->tls_start = TickCount();
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Starting a secure connection (%s key exchange)...",
+		  conn->tls->kx == TLS_KX_RSA ? "RSA" : "ECDHE");
+		conn->state = IRC_STATE_TLS_HANDSHAKE;
+	}
+	dlog("irc_connect: connected");
+}
+
+/* MacIRC: starts the TCP open without waiting for it */
+static void
+irc_open(struct irc_connection *conn)
+{
+	char ip_str[] = "255.255.255.255";
+	ip_addr local_ip = 0;
+	ip_port local_port = 0;
+	short err;
+
+	long2ip(conn->ip, ip_str);
+	dlog("irc_connect: %s, opening", ip_str);
+	conn->state = IRC_STATE_CONNECTING;
+	conn->connect_start = TickCount();
+	if ((err = _TCPActiveOpen(&conn->send_pb, conn->stream, conn->ip,
+	  conn->port, &local_ip, &local_port, NULL, NULL, true)) != noErr) {
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B*!* Failed connecting to %s (%s) port %d: %d$0",
+		  conn->hostname, ip_str, conn->port, err);
+		conn->state = IRC_STATE_DEAD;
+	}
+}
+
+#define IRC_CONNECT_TIMEOUT	(30 * 60L)	/* ticks */
+
+/* MacIRC: polled while looking up the server and connecting to it */
+static void
+irc_connect_poll(struct irc_connection *conn)
+{
+	char ip_str[] = "255.255.255.255";
+	unsigned long ip;
+	short r;
+	OSErr err;
+
+	if (conn->state == IRC_STATE_RESOLVING) {
+		r = DNSLookupPoll(conn->dns, &ip, &err);
+		if (r > 0)
+			return;
+		conn->dns = NULL;
+		if (r < 0) {
+			if (err == DNS_ERR_TIMEOUT)
+				chatter_printf(conn->chatter, conn, NULL,
+				  "$B*!* Couldn't resolve host %s (no answer)$0",
+				  conn->hostname);
+			else
+				chatter_printf(conn->chatter, conn, NULL,
+				  "$B*!* Couldn't resolve host %s (%d)$0",
+				  conn->hostname, err);
+			conn->state = IRC_STATE_DEAD;
+			return;
+		}
+		conn->ip = ip;
+		irc_open(conn);
+		return;
+	}
+
+	r = conn->send_pb.ioResult;
+	if (r > 0 && TickCount() - conn->connect_start < IRC_CONNECT_TIMEOUT)
+		return;			/* still opening */
+	if (r != noErr) {
+		/* DEAD closes the stream, which also ends an open still going */
+		long2ip(conn->ip, ip_str);
+		if (r > 0)
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* Failed connecting to %s (%s) port %d: no answer$0",
+			  conn->hostname, ip_str, conn->port);
+		else
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* Failed connecting to %s (%s) port %d: %d$0",
+			  conn->hostname, ip_str, conn->port, r);
+		conn->state = IRC_STATE_DEAD;
+		return;
+	}
+	irc_connected(conn);
+}
+
+/* MacIRC: is this /disconnect (or /disco, /discon)? */
+static bool
+irc_is_disconnect(const char *str)
+{
+	static const char *names[] = { "/disco", "/discon", "/disconnect" };
+	size_t n, i;
+
+	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		n = strlen(names[i]);
+		if (strncasecmp(str, names[i], n) == 0 &&
+		  (str[n] == '\0' || str[n] == ' '))
+			return true;
+	}
+	return false;
+}
+
 struct irc_connection *
 irc_connect(struct chatter *chatter, const char *server,
   const unsigned short port, const char *password, const char *nick,
@@ -347,9 +477,7 @@ irc_connect(struct chatter *chatter, const char *server,
   const char *channel, bool tls)
 {
 	struct irc_connection *conn;
-	char ip_str[] = "255.255.255.255";
-	ip_addr ip = 0, local_ip = 0;
-	ip_port local_port = 0;
+	ip_addr ip;
 	size_t len;
 	short err;
 	
@@ -407,56 +535,19 @@ irc_connect(struct chatter *chatter, const char *server,
 		return conn;
 	}
 	
-	dlog("irc_connect: resolving %s", conn->hostname);
-	if ((err = DNSResolveName(conn->hostname, &ip, NULL)) != 0) {
+	/* MacIRC: the lookup and the TCP open go on in the background, and
+	   irc_process() moves the connection along */
+	if ((ip = ip2long(conn->hostname)) != 0) {
+		conn->ip = ip;
+		irc_open(conn);
+	} else if ((conn->dns = DNSLookupStart(conn->hostname, &err)) != NULL) {
+		dlog("irc_connect: resolving %s", conn->hostname);
+		conn->state = IRC_STATE_RESOLVING;
+	} else {
 		chatter_printf(conn->chatter, conn, NULL,
 		  "$B*!* Couldn't resolve host %s (%d)$0", conn->hostname, err);
-		  conn->state = IRC_STATE_DEAD;
-		return conn;
-	}
-
-	long2ip(ip, ip_str);
-	dlog("irc_connect: %s, opening", ip_str);
-		
-	if ((err = _TCPActiveOpen(&conn->send_pb, conn->stream, ip,
-	  conn->port, &local_ip, &local_port, NULL, NULL, false)) != noErr) {
-		chatter_printf(conn->chatter, conn, NULL,
-		  "$B*!* Failed connecting to %s (%s) port %d: %d$0",
-		  conn->hostname, ip_str, conn->port, err);
 		conn->state = IRC_STATE_DEAD;
-		return conn;
 	}
-	
-	chatter_printf(conn->chatter, conn, NULL,
-	  "$B***$0 Connected to $B%s$0 (%s) port $B%d$0", conn->hostname,
-	  ip_str, conn->port);
-	
-	conn->state = IRC_STATE_UNREGISTERED;
-
-	if (conn->use_tls) {
-		short r;
-		if (!irc_tls_cpu_ok()) {
-			chatter_printf(conn->chatter, conn, NULL,
-			  "$B*!* Secure connections need a 68020 or later$0");
-			conn->state = IRC_STATE_DEAD;
-			return conn;
-		}
-		conn->tls = xmalloczero(sizeof(struct irc_tls));
-		if (conn->tls == NULL ||
-		  (r = tls_begin(conn->tls, conn->hostname, TLS_KX_AUTO,
-		  irc_tls_send, irc_tls_recv, conn)) != 0) {
-			chatter_printf(conn->chatter, conn, NULL,
-			  "$B*!* Couldn't start TLS$0");
-			conn->state = IRC_STATE_DEAD;
-			return conn;
-		}
-		conn->tls_start = TickCount();
-		chatter_printf(conn->chatter, conn, NULL,
-		  "$B***$0 Starting a secure connection (%s key exchange)...",
-		  conn->tls->kx == TLS_KX_RSA ? "RSA" : "ECDHE");
-		conn->state = IRC_STATE_TLS_HANDSHAKE;
-	}
-	dlog("irc_connect: connected");
 
 	return conn;
 	
@@ -470,6 +561,11 @@ conn_fail:
 void
 irc_close_connection(struct irc_connection *conn)
 {
+	if (conn->dns != NULL) {		/* MacIRC: stop a lookup */
+		DNSLookupCancel(conn->dns);
+		conn->dns = NULL;
+	}
+
 	if (conn->state == IRC_STATE_CONNECTED)
 		irc_quit_with_message(conn, NULL);
 
@@ -539,6 +635,10 @@ irc_process(struct irc_connection *conn)
 	case IRC_STATE_DEAD:
 		irc_close_connection(conn);
 		irc_schedule_reconnect(conn);	/* MacIRC */
+		break;
+	case IRC_STATE_RESOLVING:	/* MacIRC */
+	case IRC_STATE_CONNECTING:
+		irc_connect_poll(conn);
 		break;
 	case IRC_STATE_TLS_HANDSHAKE:
 		irc_tls_continue(conn);
@@ -2577,8 +2677,11 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 		  conn->realname, conn->hide_motd, autojoin, conn->use_tls);
 		new->reconnects = conn->reconnects;	/* MacIRC */
 		
-		/* MacIRC: a secure connection is still starting TLS here */
-		if (new->state == IRC_STATE_UNREGISTERED ||
+		/* MacIRC: the new connection may still be looking up the
+		   server, connecting, or starting TLS here */
+		if (new->state == IRC_STATE_RESOLVING ||
+		  new->state == IRC_STATE_CONNECTING ||
+		  new->state == IRC_STATE_UNREGISTERED ||
 		  new->state == IRC_STATE_TLS_HANDSHAKE) {
 			/* the new connection succeeded, kill the old one */
 			if (conn->state == IRC_STATE_CONNECTED)
@@ -2620,6 +2723,28 @@ irc_process_input(struct irc_connection *conn, struct irc_channel *channel,
 				irc_schedule_reconnect(conn);
 		}
 		
+		return;
+	}
+
+	/* MacIRC: /disconnect while connecting or logging in stops it, and
+	   while waiting to reconnect stops that */
+	if (conn != NULL && conn->state < IRC_STATE_CONNECTED &&
+	  irc_is_disconnect(str)) {
+		if (conn->state > IRC_STATE_DEAD) {
+			conn->user_quit = true;
+			irc_close_connection(conn);
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 Stopped connecting");
+			/* the state changed outside the idle loop, which would
+			   otherwise leave the title and tab saying connecting */
+			conn->chatter->need_tab_bar_redraw = true;
+		} else if (conn->reconnect_at) {
+			conn->reconnect_at = 0;
+			conn->user_quit = true;
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 Not reconnecting");
+		} else
+			goto not_connected;
 		return;
 	}
 

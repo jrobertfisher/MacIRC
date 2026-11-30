@@ -26,6 +26,8 @@
 enum {
 	IRC_STATE_DISCONNECTED = 0,
 	IRC_STATE_DEAD,
+	IRC_STATE_RESOLVING,		/* MacIRC: looking up the server's address */
+	IRC_STATE_CONNECTING,		/* MacIRC: TCP open in progress */
 	IRC_STATE_TLS_HANDSHAKE,	/* MacIRC: TLS handshake in progress */
 	IRC_STATE_UNREGISTERED,
 	IRC_STATE_CONNECTED
@@ -121,6 +123,10 @@ struct irc_connection {
 	bool sent_quit;		/* MacIRC: QUIT sent: no PARTs or second QUIT */
 	short reconnects;		/* tries since the last success */
 	unsigned long reconnect_at;	/* ticks, or 0 */
+	/* MacIRC: connecting without holding the Mac */
+	struct dns_lookup *dns;		/* name lookup in progress, or NULL */
+	ip_addr ip;			/* the server's address */
+	unsigned long connect_start;	/* ticks, when the TCP open began */
 	struct irc_tls *tls;		/* MacIRC: TLS session (port 6697), or NULL */
 	unsigned long tls_start;
 	struct irc_channels_head channels_list;

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.15)
 project(MacIRC C)
-set(MACIRC_VERSION 1.0.1)	# as in macirc.r and installer.r
+set(MACIRC_VERSION 1.0.2)	# as in macirc.r and installer.r
 
 set(CMAKE_C_STANDARD 99)
 # mbedTLS (MacShell's fork) with MacIRC's settings, in 68020 code: TLS needs

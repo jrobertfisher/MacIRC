@@ -14,7 +14,7 @@ resource 'DLOG' (128) {
     noGoAway,
     0,
     128,
-    "Mac#IRC 1.0.1 Installer",
+    "Mac#IRC 1.0.2 Installer",
     centerMainScreen
 };
 
@@ -26,7 +26,7 @@ resource 'DITL' (128) {
         /* 4 */ { 84, 20, 104, 420 },   Control { enabled, 128 };
         /* 5 */ { 116, 20, 196, 420 },  StaticText { disabled, "" };
         /* 6 */ { 14, 20, 46, 52 },     Icon { disabled, 128 };
-        /* 7 */ { 14, 66, 34, 420 },    StaticText { disabled, "Mac#IRC 1.0.1" };
+        /* 7 */ { 14, 66, 34, 420 },    StaticText { disabled, "Mac#IRC 1.0.2" };
         /* 8 */ { 36, 66, 72, 420 },    StaticText { disabled, "An IRC client for the classic Mac, with secure connections." }
     }
 };
@@ -67,11 +67,11 @@ resource 'BNDL' (128) {
     { 'ICN#', { 0, 128 }; 'FREF', { 0, 128 } }
 };
 resource 'FREF' (128) { 'APPL', 0, "" };
-data 'MIRi' (0, "Owner resource") { $"17" "Mac#IRC 1.0.1 Installer" };
+data 'MIRi' (0, "Owner resource") { $"17" "Mac#IRC 1.0.2 Installer" };
 
 resource 'vers' (1) {
-    0x01, 0x01, release, 0x00, verUS, "1.0.1",
-    "1.0.1, Mac#IRC Installer"
+    0x01, 0x02, release, 0x00, verUS, "1.0.2",
+    "1.0.2, Mac#IRC Installer"
 };
 
 resource 'SIZE' (-1) {

@@ -297,8 +297,9 @@ network_idle(void)
 	GetPort(&old);
 	for (conn = SLIST_FIRST(&irc_connections_list); conn; conn = next) {
 		next = SLIST_NEXT(conn, list);
-		if (conn->state >= IRC_STATE_UNREGISTERED &&
-		    conn->state != IRC_STATE_DEAD)
+		/* MacIRC: and the ones looking up or connecting */
+		if (conn->state >= IRC_STATE_RESOLVING &&
+		    conn->state != IRC_STATE_TLS_HANDSHAKE)
 			irc_process(conn);
 	}
 	SetPort(old);

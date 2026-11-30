@@ -269,6 +269,10 @@ chatter_wait_type(struct focusable *focusable)
 		/* MacIRC: lines waiting their turn to be sent */
 		if (conn->sendq_count)
 			return WAIT_TYPE_FOREGROUND;
+		/* MacIRC: looking up the server or connecting to it */
+		if (conn->state == IRC_STATE_RESOLVING ||
+		  conn->state == IRC_STATE_CONNECTING)
+			return WAIT_TYPE_FOREGROUND;
 	}
 	
 	if (!focusable->visible)
@@ -883,6 +887,7 @@ chatter_draw_tab_bar(struct chatter *chatter)
 	short tab_width, tab_offset, n, width;
 	size_t len;
 	static const char no_connection[] = "Disconnected";
+	static const char connecting[] = "Connecting...";	/* MacIRC */
 	struct chatter_tab *tab;
 
 	TextFont(geneva);
@@ -979,7 +984,10 @@ chatter_draw_tab_bar(struct chatter *chatter)
 			len = strlcpy(label, tab->query_nick, sizeof(label));
 		else if (tab->conn && tab->conn->state >= IRC_STATE_UNREGISTERED)
 			len = strlcpy(label, tab->conn->hostname, sizeof(label));
-		else {
+		else if (tab->conn && tab->conn->state > IRC_STATE_DEAD) {
+			tlabel = (char *)&connecting;
+			len = sizeof(connecting) - 1;
+		} else {
 			tlabel = (char *)&no_connection;
 			len = sizeof(no_connection) - 1;
 		}

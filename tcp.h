@@ -75,6 +75,13 @@ OSErr _UDPRelease(UDPiopb *pb, StreamPtr stream, Ptr userData,
 
 OSErr DNSResolveName(char *name, unsigned long *ipAddress,
   void (*yielder)(void));
+/* MacIRC: a name lookup that doesn't hold the Mac (Open Transport) */
+struct dns_lookup;
+struct dns_lookup *DNSLookupStart(const char *name, OSErr *err);
+short DNSLookupPoll(struct dns_lookup *l, unsigned long *ipAddress,
+  OSErr *err);
+void DNSLookupCancel(struct dns_lookup *l);
+#define DNS_ERR_TIMEOUT	(-3259)	/* Open Transport's kETIMEDOUTErr */
 pascal void StrToAddrMarkDone(struct hostInfo *hi, char *data);
 
 unsigned long ip2long(char *ip);
