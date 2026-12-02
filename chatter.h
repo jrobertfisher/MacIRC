@@ -127,6 +127,7 @@ extern MenuHandle apple_menu, file_menu, edit_menu, view_menu, ignore_menu,
 
 void notify(struct focusable *focusable, char *msg, char *titlefmt, ...);	
 void cancel_notification(void);
+extern bool macirc_resumed;	/* MacIRC (main.c): between a resume and a suspend */
 
 struct chatter * chatter_init(const char *server,
   const unsigned short port, const char *password, const char *nick,

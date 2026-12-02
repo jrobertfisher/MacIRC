@@ -28,7 +28,9 @@ FEATURES
   channel and private conversation. Window > Connections lists them all.
 - Secure connections (TLS 1.2). The first time Mac#IRC meets a server it
   shows the server's certificate and asks whether to trust it; after that
-  it connects quietly unless the certificate changes.
+  it connects quietly unless the certificate changes. If Mac#IRC is in the
+  background then, it beeps and shows its icon in the menu bar, and asks
+  when you switch to it.
 - Account login (SASL) as Mac#IRC connects: set the Account and Password
   in the server's entry in Settings > Servers. The account's name is then
   your nick on that server.

@@ -129,6 +129,14 @@ struct irc_connection {
 	unsigned long connect_start;	/* ticks, when the TCP open began */
 	struct irc_tls *tls;		/* MacIRC: TLS session (port 6697), or NULL */
 	unsigned long tls_start;
+	bool tls_waiting;		/* MacIRC: a certificate question waits for
+					   Mac#IRC to be the front application */
+	bool tls_told;		/* MacIRC: ...and the window and a note
+					   said so */
+	unsigned long tls_front_at;	/* MacIRC: when Mac#IRC was seen in front
+					   while the question waited (0: not yet) */
+	bool tls_raised;		/* MacIRC: its window was brought forward
+					   for the question */
 	struct irc_channels_head channels_list;
 	short nchannels;
 	TCPiopb rcv_pb, send_pb, close_pb;

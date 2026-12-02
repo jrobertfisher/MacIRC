@@ -264,7 +264,8 @@ chatter_wait_type(struct focusable *focusable)
 	
 	SLIST_FOREACH(conn, &irc_connections_list, list) {
 		/* MacIRC: keep the TLS handshake moving */
-		if (conn->ibuflen || conn->state == IRC_STATE_TLS_HANDSHAKE)
+		if (conn->ibuflen || (conn->state == IRC_STATE_TLS_HANDSHAKE &&
+		  !conn->tls_waiting))
 			return WAIT_TYPE_URGENT;
 		/* MacIRC: lines waiting their turn to be sent */
 		if (conn->sendq_count)
@@ -573,11 +574,16 @@ chatter_resume(struct focusable *focusable, EventRecord *event)
 {
 	struct chatter *chatter = (struct chatter *)(focusable->cookie);
 
-	focusable_show(focusable);
-	if (chatter->current_tab->nick_list)
-		LActivate(true, chatter->current_tab->nick_list);
-	TEActivate(chatter->current_tab->messages_te);
-	TEActivate(chatter->input_te);
+	/* MacIRC: the windows keep their order, and only the front one is
+	   active (each window brought itself forward here, so the last one
+	   ended up in front) */
+	if (chatter->win == FrontWindow()) {
+		if (chatter->current_tab->nick_list)
+			LActivate(true, chatter->current_tab->nick_list);
+		TEActivate(chatter->current_tab->messages_te);
+		TEActivate(chatter->input_te);
+	}
+	SetPort(chatter->win);
 	InvalRect(&chatter->win->portRect);
 }
 

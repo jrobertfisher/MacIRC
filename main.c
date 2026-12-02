@@ -40,6 +40,9 @@
 
 NMRec notification = { 0 };
 struct settings settings;
+/* MacIRC: false between a suspend event and the next resume, when Mac#IRC
+   isn't the front program (a certificate question waits for the resume) */
+bool macirc_resumed = true;
 MenuHandle apple_menu, file_menu, edit_menu, view_menu, ignore_menu,
   window_menu;
 
@@ -259,6 +262,7 @@ main(void)
 				switch (event.message & (1 << 0)) {
 				case 0:
 					/* suspend */
+					macirc_resumed = false;
 					for (n = 0; n < nfocusables; n++) {
 						if (focusables[n]->suspend)
 							focusables[n]->suspend(focusables[n], &event);
@@ -266,6 +270,7 @@ main(void)
 					break;
 				case 1:
 					/* resume */
+					macirc_resumed = true;
 					cancel_notification();
 					for (n = 0; n < nfocusables; n++) {
 						if (focusables[n]->resume)

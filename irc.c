@@ -209,6 +209,56 @@ irc_pins_save(const char *text)
 	FSClose(ref);
 }
 
+/* MacIRC: while a certificate question is up, Mac#IRC's windows behind it
+   still redraw (the question says the fingerprint is in the window; an alert
+   on its own drops their update events), and Return or Enter chooses the
+   default button, as in any alert */
+static pascal bool
+irc_tls_filter(DialogPtr dlg, EventRecord *event, short *hit)
+{
+	WindowPtr win;
+	struct focusable *f;
+	GrafPtr old_port;
+	ControlHandle ihandle;
+	Rect irect;
+	short itype, def;
+	unsigned long t;
+	char key;
+
+	switch (event->what) {
+	case updateEvt:
+	case activateEvt:
+		win = (WindowPtr)event->message;
+		if (win == (WindowPtr)dlg)
+			break;
+		f = focusable_find(win);
+		GetPort(&old_port);
+		SetPort(win);
+		if (event->what == updateEvt)
+			BeginUpdate(win);
+		if (f && f->update)
+			f->update(f, event);
+		if (event->what == updateEvt)
+			EndUpdate(win);
+		SetPort(old_port);
+		event->what = nullEvent;
+		break;
+	case keyDown:
+	case autoKey:
+		key = event->message & charCodeMask;
+		if (key != 13 && key != 3)
+			break;
+		def = ((DialogPeek)dlg)->aDefItem;
+		GetDItem(dlg, def, &itype, (Handle *)&ihandle, &irect);
+		HiliteControl(ihandle, inButton);
+		Delay(8, &t);
+		HiliteControl(ihandle, 0);
+		*hit = def;
+		return true;
+	}
+	return false;
+}
+
 /* a certificate question in MacIRC's own, larger alert; true for "yes" */
 static bool
 irc_tls_ask(bool changed, const char *text)
@@ -216,22 +266,114 @@ irc_tls_ask(bool changed, const char *text)
 	Str255 msg;
 	size_t len = strlen(text);
 	short hit;
+	ModalFilterUPP filter;
 
 	if (len > 255)
 		len = 255;
 	msg[0] = len;
 	memcpy(msg + 1, text, len);
 	ParamText(msg, "\p", "\p", "\p");
-	if (changed) {
-		hit = CautionAlert(301, NULL);
+	/* MacIRC: a Return typed just before the alert opened doesn't answer it */
+	FlushEvents(keyDownMask | autoKeyMask, 0);
+	filter = NewModalFilterUPP(irc_tls_filter);
+	if (changed)
+		hit = CautionAlert(301, filter);
+	else
+		hit = NoteAlert(300, filter);
+	DisposeModalFilterUPP(filter);
+	if (changed)
 		return hit == 2;        /* "Connect Anyway" */
-	}
-	hit = NoteAlert(300, NULL);
 	return hit == 1;                /* "Yes" */
 }
 
-/* the handshake is done: check the certificate against the known servers */
+/* MacIRC: is Mac#IRC the front application? An alert from an application
+   in the background opens behind the front one's windows, where no one sees
+   it, and Mac#IRC would wait there for an answer */
 static bool
+irc_in_front(void)
+{
+	ProcessSerialNumber front, us;
+	Boolean same;
+
+	/* (GetFrontProcess names Mac#IRC as soon as its window is clicked;
+	   its windows come forward before the resume event) */
+	if (!macirc_resumed)
+		return false;
+	if (GetFrontProcess(&front) != noErr ||
+	  GetCurrentProcess(&us) != noErr ||
+	  SameProcess(&front, &us, &same) != noErr)
+		return true;
+	return same;
+}
+
+/* MacIRC: while a certificate question waits for Mac#IRC to be in front,
+   the Notification Manager tells the user: a note, a beep, and Mac#IRC's
+   icon in the menu bar */
+static NMRec irc_tls_nm;
+static Str255 irc_tls_nm_text;
+
+static void
+irc_tls_notify(const char *host)
+{
+	char text[256];
+	size_t len;
+
+	if (irc_tls_nm.qType)
+		return;                 /* already showing */
+	snprintf(text, sizeof(text), "Mac#IRC has a question about the "
+	  "certificate %.64s sent. Switch to Mac#IRC to answer it.", host);
+	len = strlen(text);
+	irc_tls_nm_text[0] = len;
+	memcpy(irc_tls_nm_text + 1, text, len);
+	memset(&irc_tls_nm, 0, sizeof(irc_tls_nm));
+	irc_tls_nm.qType = nmType;
+	irc_tls_nm.nmMark = 1;
+	irc_tls_nm.nmIcon = GetResource('SICN', NOTIFICATION_ICON_ID);
+	irc_tls_nm.nmSound = (Handle)-1;
+	irc_tls_nm.nmStr = irc_tls_nm_text;
+	if (NMInstall(&irc_tls_nm) != noErr)
+		irc_tls_nm.qType = 0;
+}
+
+/* removes the note once no connection has a question waiting for Mac#IRC
+   to come to the front */
+static void
+irc_tls_notify_done(void)
+{
+	struct irc_connection *c;
+
+	SLIST_FOREACH(c, &irc_connections_list, list) {
+		if (c->tls_told)
+			return;
+	}
+	if (irc_tls_nm.qType)
+		NMRemove(&irc_tls_nm);
+	irc_tls_nm.qType = 0;
+}
+
+/* MacIRC: are Mac#IRC's windows still catching up after it came to the
+   front? (Updates and activates, and the resume event that comes before
+   them.) The question waits for them, for up to TLS_REDRAW_WAIT: an alert
+   keeps the windows behind it from redrawing, and the fingerprint is in
+   one of them */
+#define TLS_REDRAW_WAIT	120	/* ticks */
+
+static bool
+irc_tls_redrawing(struct irc_connection *conn)
+{
+	EventRecord ev;
+
+	if (conn->tls_front_at == 0)
+		conn->tls_front_at = TickCount() | 1;
+	if (TickCount() - conn->tls_front_at >= TLS_REDRAW_WAIT)
+		return false;
+	return EventAvail(updateMask | activMask | osMask, &ev);
+}
+
+/* the handshake is done: check the certificate against the known servers.
+   1: trusted; 0: not trusted; -1 (MacIRC): Mac#IRC isn't the front
+   application, so the question waits until it is */
+static short
 irc_tls_check_pin(struct irc_connection *conn)
 {
 	unsigned char fp[32];
@@ -243,7 +385,7 @@ irc_tls_check_pin(struct irc_connection *conn)
 	if (tls_fingerprint(conn->tls, fp) != 0) {
 		chatter_printf(conn->chatter, conn, NULL,
 		  "$B*!* The server sent no certificate$0");
-		return false;
+		return 0;
 	}
 	pin_hex(fp, hex);
 	tls_issuer(conn->tls, issuer, sizeof(issuer));
@@ -251,34 +393,82 @@ irc_tls_check_pin(struct irc_connection *conn)
 	result = pin_check(pins, conn->hostname, conn->port, hex, old_hex,
 	  sizeof(old_hex), old_issuer, sizeof(old_issuer));
 
+	/* the window says what came, once (MacIRC: not again when a question
+	   that waited is asked) */
+	if (!conn->tls_waiting) {
+		if (result == PIN_NEW)
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B***$0 First connection to %s: certificate %.32s... issued "
+			  "by %s", conn->hostname, hex, issuer);
+		else if (result == PIN_CHANGED)
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* %s sent a certificate not seen before$0 (last "
+			  "one %.32s..., issuer %s; this one %.32s..., issuer %s)",
+			  conn->hostname,
+			  old_hex, old_issuer, hex, issuer);
+	}
+
+	/* MacIRC: in the background, the question waits for Mac#IRC to come
+	   to the front; in front, for its windows to redraw */
+	if (result != PIN_MATCH) {
+		if (!irc_in_front()) {
+			if (!conn->tls_told) {
+				chatter_printf(conn->chatter, conn, NULL,
+				  "$B***$0 Switch to Mac#IRC to answer the question "
+				  "about this certificate");
+				conn->tls_told = true;
+				irc_tls_notify(conn->hostname);
+			}
+			conn->tls_waiting = true;
+			conn->tls_front_at = 0;
+			if (pins != NULL)
+				xfree(&pins);
+			return -1;
+		}
+		if (irc_tls_redrawing(conn)) {
+			conn->tls_waiting = true;
+			if (pins != NULL)
+				xfree(&pins);
+			return -1;
+		}
+		/* the question says the fingerprint is in the window: bring the
+		   window forward, and let it redraw */
+		if (!conn->tls_raised && conn->chatter &&
+		  FrontWindow() != conn->chatter->win) {
+			conn->tls_raised = true;
+			focusable_show(conn->chatter->focusable);
+			SelectWindow(conn->chatter->win);
+			conn->tls_waiting = true;
+			conn->tls_front_at = TickCount() | 1;
+			if (pins != NULL)
+				xfree(&pins);
+			return -1;
+		}
+	}
+	conn->tls_waiting = false;
+	conn->tls_front_at = 0;
+	conn->tls_raised = false;
+	if (conn->tls_told) {
+		conn->tls_told = false;
+		irc_tls_notify_done();
+	}
+
 	if (result == PIN_NEW) {
-		chatter_printf(conn->chatter, conn, NULL,
-		  "$B***$0 First connection to %s: certificate %.32s... issued "
-		  "by %s", conn->hostname, hex, issuer);
-		{
-			char q[256];
-			snprintf(q, sizeof(q), "First secure connection to %s.\r\r"
-			  "Certificate issued by %s. (Its fingerprint is in the "
-			  "window.)\r\rTrust this server from now on?",
-			  conn->hostname, issuer);
-			ok = irc_tls_ask(false, q);
-		}
+		char q[256];
+		snprintf(q, sizeof(q), "First secure connection to %s.\r\r"
+		  "Certificate issued by %s. (Its fingerprint is in the "
+		  "window.)\r\rTrust this server from now on?",
+		  conn->hostname, issuer);
+		ok = irc_tls_ask(false, q);
 	} else if (result == PIN_CHANGED) {
-		chatter_printf(conn->chatter, conn, NULL,
-		  "$B*!* %s sent a certificate not seen before$0 (last "
-		  "one %.32s..., issuer %s; this one %.32s..., issuer %s)",
-		  conn->hostname,
-		  old_hex, old_issuer, hex, issuer);
-		{
-			char q[256];
-			/* (an alert's text stops at 255 characters) */
-			snprintf(q, sizeof(q), "%.32s sent a certificate not "
-			  "seen before.\r\rUsually it's another of its servers "
-			  "or a renewal (issuer %.32s, was %.32s), but it could "
-			  "be someone pretending to be the server.",
-			  conn->hostname, issuer, old_issuer);
-			ok = irc_tls_ask(true, q);
-		}
+		char q[256];
+		/* (an alert's text stops at 255 characters) */
+		snprintf(q, sizeof(q), "%.32s sent a certificate not "
+		  "seen before.\r\rUsually it's another of its servers "
+		  "or a renewal (issuer %.32s, was %.32s), but it could "
+		  "be someone pretending to be the server.",
+		  conn->hostname, issuer, old_issuer);
+		ok = irc_tls_ask(true, q);
 	}
 
 	if (ok && result != PIN_MATCH) {
@@ -290,7 +480,7 @@ irc_tls_check_pin(struct irc_connection *conn)
 	}
 	if (pins != NULL)
 		xfree(&pins);
-	return ok;
+	return ok ? 1 : 0;
 }
 
 /* called from irc_process while the handshake runs: a few steps at a time,
@@ -303,37 +493,54 @@ irc_tls_continue(struct irc_connection *conn)
 	char err[120];
 	short i, r = 0;
 
-	for (i = 0; i < 4; i++) {
-		r = tls_step(conn->tls);
-		if (r != 0)
-			break;
+	if (conn->tls_waiting) {
+		/* MacIRC: the handshake is done; the certificate question waits
+		   for Mac#IRC to come to the front (the note is up), or for its
+		   windows to redraw */
+		if (irc_in_front()) {
+			if (conn->tls_front_at && irc_tls_redrawing(conn))
+				return;
+		} else if (conn->tls_told)
+			return;
+	} else {
+		for (i = 0; i < 4; i++) {
+			r = tls_step(conn->tls);
+			if (r != 0)
+				break;
+		}
+		if (r == 0) {
+			/* MacIRC: a server that isn't answering (a plain one, say,
+			   on a port for plain connections) */
+			if (TickCount() - conn->tls_start > TLS_GIVE_UP) {
+				chatter_printf(conn->chatter, conn, NULL,
+				  "$B*!* No secure connection after %d seconds; is "
+				  "port %u for secure connections?$0",
+				  TLS_GIVE_UP / 60, (unsigned int)conn->port);
+				conn->user_quit = true;	/* trying again won't help */
+				conn->state = IRC_STATE_DEAD;
+			}
+			return;
+		}
+		if (r < 0) {
+			tls_error_text(r, err, sizeof(err));
+			chatter_printf(conn->chatter, conn, NULL,
+			  "$B*!* TLS handshake failed: %s$0", err);
+			conn->state = IRC_STATE_DEAD;
+			return;
+		}
+		chatter_printf(conn->chatter, conn, NULL,
+		  "$B***$0 Secure connection: %s (%lu seconds)",
+		  tls_cipher(conn->tls), (TickCount() - conn->tls_start) / 60);
+	}
+	r = irc_tls_check_pin(conn);
+	if (r < 0) {
+		conn->chatter->need_tab_bar_redraw = true;
+		return;                 /* asked when Mac#IRC is in front */
 	}
 	if (r == 0) {
-		/* MacIRC: a server that isn't answering (a plain one, say,
-		   on a port for plain connections) */
-		if (TickCount() - conn->tls_start > TLS_GIVE_UP) {
-			chatter_printf(conn->chatter, conn, NULL,
-			  "$B*!* No secure connection after %d seconds; is "
-			  "port %u for secure connections?$0",
-			  TLS_GIVE_UP / 60, (unsigned int)conn->port);
-			conn->user_quit = true;	/* trying again won't help */
-			conn->state = IRC_STATE_DEAD;
-		}
-		return;
-	}
-	if (r < 0) {
-		tls_error_text(r, err, sizeof(err));
-		chatter_printf(conn->chatter, conn, NULL,
-		  "$B*!* TLS handshake failed: %s$0", err);
-		conn->state = IRC_STATE_DEAD;
-		return;
-	}
-	chatter_printf(conn->chatter, conn, NULL,
-	  "$B***$0 Secure connection: %s (%lu seconds)",
-	  tls_cipher(conn->tls), (TickCount() - conn->tls_start) / 60);
-	if (!irc_tls_check_pin(conn)) {
 		chatter_printf(conn->chatter, conn, NULL,
 		  "$B*!* Certificate not trusted; disconnected$0");
+		conn->user_quit = true;	/* MacIRC: not again by itself */
 		conn->state = IRC_STATE_DEAD;
 		return;
 	}
@@ -561,6 +768,12 @@ conn_fail:
 void
 irc_close_connection(struct irc_connection *conn)
 {
+	conn->tls_waiting = false;	/* MacIRC: no certificate question now */
+	if (conn->tls_told) {
+		conn->tls_told = false;
+		irc_tls_notify_done();
+	}
+
 	if (conn->dns != NULL) {		/* MacIRC: stop a lookup */
 		DNSLookupCancel(conn->dns);
 		conn->dns = NULL;

@@ -82,7 +82,9 @@ describe(struct irc_connection *c, char *l1, char *l2, size_t len)
 		snprintf(l2, len, "Logging in as %s...", c->nick);
 		break;
 	case IRC_STATE_TLS_HANDSHAKE:
-		snprintf(l2, len, "Starting a secure connection...");
+		snprintf(l2, len, c->tls_waiting ?
+		  "Waiting for you to check its certificate" :
+		  "Starting a secure connection...");
 		break;
 	case IRC_STATE_CONNECTING:	/* MacIRC */
 		snprintf(l2, len, "Connecting...");
